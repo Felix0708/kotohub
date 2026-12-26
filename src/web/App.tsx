@@ -755,7 +755,7 @@ export const App: React.FC = () => {
   return (
     <div className={`${isDark ? 'dark' : ''} flex h-screen flex-col overflow-hidden break-keep transition-colors ${surfaceCanvas}`}>
       {/* Clean Top Bar */}
-      <header className={`flex h-14 shrink-0 items-center justify-between border-b px-4 backdrop-blur ${surfaceHeader}`}>
+      <header className={`relative z-30 flex h-14 shrink-0 items-center justify-between border-b px-4 backdrop-blur ${surfaceHeader}`}>
         <div className="flex items-center gap-3">
           {/* Haru Brand Mark */}
           <button
@@ -790,9 +790,11 @@ export const App: React.FC = () => {
             </button>
 
             {wsMenuOpen && (
-              <div
-                className={`absolute left-0 z-40 mt-1.5 w-64 rounded-2xl border p-1.5 shadow-xl ${surfaceCard}`}
-              >
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setWsMenuOpen(false)} />
+                <div
+                  className={`absolute left-0 z-50 mt-1.5 w-64 rounded-2xl border p-1.5 shadow-xl ${surfaceCard}`}
+                >
                 <div className={`px-2.5 py-1.5 text-[10px] font-semibold ${textMuted}`}>내 워크스페이스</div>
                 <div className="space-y-0.5">
                   {workspaces.map((w) => {
@@ -840,7 +842,8 @@ export const App: React.FC = () => {
                     <Plus className="h-3.5 w-3.5" /> 새 워크스페이스 추가
                   </button>
                 </div>
-              </div>
+                </div>
+              </>
             )}
           </div>
         </div>
