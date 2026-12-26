@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-26T09:59:59.300Z",
+  "generatedAt": "2026-12-26T11:16:43.218Z",
   "sqliteVersion": "3.55.0",
   "totalCases": 18,
   "summaries": [
@@ -10,8 +10,8 @@
       "criticalHopRecall": 0.528,
       "fullChainHitRate": 0.5,
       "avgTokens": 223,
-      "avgLatencyMs": 1.42,
-      "p95LatencyMs": 3.84,
+      "avgLatencyMs": 1.66,
+      "p95LatencyMs": 6.57,
       "casesEvaluated": 18
     },
     {
@@ -21,8 +21,8 @@
       "criticalHopRecall": 0.417,
       "fullChainHitRate": 0.278,
       "avgTokens": 236,
-      "avgLatencyMs": 0.38,
-      "p95LatencyMs": 0.8,
+      "avgLatencyMs": 0.48,
+      "p95LatencyMs": 1.38,
       "casesEvaluated": 18
     },
     {
@@ -32,8 +32,8 @@
       "criticalHopRecall": 0.5,
       "fullChainHitRate": 0.444,
       "avgTokens": 233,
-      "avgLatencyMs": 2.17,
-      "p95LatencyMs": 3.76,
+      "avgLatencyMs": 2.38,
+      "p95LatencyMs": 4.3,
       "casesEvaluated": 18
     },
     {
@@ -43,8 +43,8 @@
       "criticalHopRecall": 1,
       "fullChainHitRate": 1,
       "avgTokens": 495,
-      "avgLatencyMs": 2.42,
-      "p95LatencyMs": 4.87,
+      "avgLatencyMs": 2.62,
+      "p95LatencyMs": 5.58,
       "casesEvaluated": 18
     }
   ],
@@ -65,7 +65,7 @@
             "OUT-01"
           ],
           "tokens": 234,
-          "latencyMs": 3.84
+          "latencyMs": 6.57
         },
         "flat_vector": {
           "recall": 0.5,
@@ -77,7 +77,7 @@
             "DEC-03"
           ],
           "tokens": 245,
-          "latencyMs": 0.7
+          "latencyMs": 0.55
         },
         "flat_hybrid": {
           "recall": 0.5,
@@ -89,7 +89,7 @@
             "ISS-04"
           ],
           "tokens": 234,
-          "latencyMs": 2.81
+          "latencyMs": 2.86
         },
         "ontology_graphrag": {
           "recall": 1,
@@ -102,7 +102,7 @@
             "ENT-01"
           ],
           "tokens": 413,
-          "latencyMs": 4.87
+          "latencyMs": 5.58
         }
       }
     },
@@ -122,7 +122,7 @@
             "ENT-02"
           ],
           "tokens": 185,
-          "latencyMs": 1.4
+          "latencyMs": 1.54
         },
         "flat_vector": {
           "recall": 0.6,
@@ -134,7 +134,7 @@
             "SIG-01"
           ],
           "tokens": 225,
-          "latencyMs": 0.56
+          "latencyMs": 0.75
         },
         "flat_hybrid": {
           "recall": 0.6,
@@ -146,7 +146,7 @@
             "ENT-02"
           ],
           "tokens": 185,
-          "latencyMs": 2.2
+          "latencyMs": 4.3
         },
         "ontology_graphrag": {
           "recall": 1,
@@ -160,7 +160,7 @@
             "ISS-03"
           ],
           "tokens": 537,
-          "latencyMs": 2.21
+          "latencyMs": 2.13
         }
       }
     },
@@ -180,7 +180,7 @@
             "ENT-02"
           ],
           "tokens": 220,
-          "latencyMs": 2.53
+          "latencyMs": 1.45
         },
         "flat_vector": {
           "recall": 1,
@@ -192,7 +192,7 @@
             "SIG-02"
           ],
           "tokens": 259,
-          "latencyMs": 0.41
+          "latencyMs": 1.36
         },
         "flat_hybrid": {
           "recall": 1,
@@ -204,7 +204,7 @@
             "ISS-05"
           ],
           "tokens": 245,
-          "latencyMs": 1.97
+          "latencyMs": 2.45
         },
         "ontology_graphrag": {
           "recall": 1,
@@ -215,7 +215,7 @@
             "DEC-03"
           ],
           "tokens": 319,
-          "latencyMs": 1.96
+          "latencyMs": 1.93
         }
       }
     },
@@ -235,7 +235,7 @@
             "ISS-04"
           ],
           "tokens": 215,
-          "latencyMs": 1.18
+          "latencyMs": 1.13
         },
         "flat_vector": {
           "recall": 0.25,
@@ -247,7 +247,7 @@
             "SIG-01"
           ],
           "tokens": 289,
-          "latencyMs": 0.37
+          "latencyMs": 0.35
         },
         "flat_hybrid": {
           "recall": 0.25,
@@ -259,7 +259,7 @@
             "ISS-04"
           ],
           "tokens": 230,
-          "latencyMs": 3.76
+          "latencyMs": 1.67
         },
         "ontology_graphrag": {
           "recall": 1,
@@ -278,7 +278,7 @@
             "ENT-01"
           ],
           "tokens": 698,
-          "latencyMs": 2.42
+          "latencyMs": 5.07
         }
       }
     },
@@ -298,7 +298,7 @@
             "ISS-05"
           ],
           "tokens": 162,
-          "latencyMs": 1.2
+          "latencyMs": 1.53
         },
         "flat_vector": {
           "recall": 0.25,
@@ -310,7 +310,7 @@
             "ISS-04"
           ],
           "tokens": 184,
-          "latencyMs": 0.32
+          "latencyMs": 0.35
         },
         "flat_hybrid": {
           "recall": 0.25,
@@ -322,7 +322,7 @@
             "SIG-02"
           ],
           "tokens": 203,
-          "latencyMs": 2.9
+          "latencyMs": 3.21
         },
         "ontology_graphrag": {
           "recall": 1,
@@ -336,7 +336,7 @@
             "OUT-02"
           ],
           "tokens": 446,
-          "latencyMs": 2.28
+          "latencyMs": 2.6
         }
       }
     },
@@ -356,7 +356,7 @@
             "DEC-03"
           ],
           "tokens": 202,
-          "latencyMs": 1.25
+          "latencyMs": 1.16
         },
         "flat_vector": {
           "recall": 0.5,
@@ -368,7 +368,7 @@
             "ISS-01"
           ],
           "tokens": 241,
-          "latencyMs": 0.4
+          "latencyMs": 0.36
         },
         "flat_hybrid": {
           "recall": 0.5,
@@ -380,7 +380,7 @@
             "SIG-01"
           ],
           "tokens": 241,
-          "latencyMs": 1.76
+          "latencyMs": 1.71
         },
         "ontology_graphrag": {
           "recall": 1,
@@ -393,7 +393,7 @@
             "ENT-01"
           ],
           "tokens": 374,
-          "latencyMs": 3.32
+          "latencyMs": 3.94
         }
       }
     },
@@ -413,7 +413,7 @@
             "ISS-01"
           ],
           "tokens": 215,
-          "latencyMs": 1.12
+          "latencyMs": 1.08
         },
         "flat_vector": {
           "recall": 0.6,
@@ -425,7 +425,7 @@
             "ENT-01"
           ],
           "tokens": 231,
-          "latencyMs": 0.34
+          "latencyMs": 0.6
         },
         "flat_hybrid": {
           "recall": 0.6,
@@ -437,7 +437,7 @@
             "ISS-02"
           ],
           "tokens": 229,
-          "latencyMs": 1.81
+          "latencyMs": 2.04
         },
         "ontology_graphrag": {
           "recall": 1,
@@ -451,7 +451,7 @@
             "OUT-01"
           ],
           "tokens": 466,
-          "latencyMs": 1.88
+          "latencyMs": 3.08
         }
       }
     },
@@ -471,7 +471,7 @@
             "ENT-02"
           ],
           "tokens": 218,
-          "latencyMs": 2.13
+          "latencyMs": 1.18
         },
         "flat_vector": {
           "recall": 0.8,
@@ -483,7 +483,7 @@
             "DEC-02"
           ],
           "tokens": 213,
-          "latencyMs": 0.4
+          "latencyMs": 0.3
         },
         "flat_hybrid": {
           "recall": 0.8,
@@ -495,7 +495,7 @@
             "OUT-01"
           ],
           "tokens": 213,
-          "latencyMs": 1.8
+          "latencyMs": 1.71
         },
         "ontology_graphrag": {
           "recall": 1,
@@ -508,7 +508,7 @@
             "OUT-01"
           ],
           "tokens": 370,
-          "latencyMs": 2.34
+          "latencyMs": 1.69
         }
       }
     },
@@ -528,7 +528,7 @@
             "ISS-03"
           ],
           "tokens": 276,
-          "latencyMs": 1.17
+          "latencyMs": 1.64
         },
         "flat_vector": {
           "recall": 0.5,
@@ -540,7 +540,7 @@
             "ISS-02"
           ],
           "tokens": 263,
-          "latencyMs": 0.31
+          "latencyMs": 1.38
         },
         "flat_hybrid": {
           "recall": 1,
@@ -552,7 +552,7 @@
             "ISS-01"
           ],
           "tokens": 274,
-          "latencyMs": 2.99
+          "latencyMs": 2.37
         },
         "ontology_graphrag": {
           "recall": 1,
@@ -567,7 +567,7 @@
             "ISS-02"
           ],
           "tokens": 626,
-          "latencyMs": 1.82
+          "latencyMs": 2.12
         }
       }
     },
@@ -587,7 +587,7 @@
             "SIG-01"
           ],
           "tokens": 243,
-          "latencyMs": 1.03
+          "latencyMs": 1.23
         },
         "flat_vector": {
           "recall": 0.25,
@@ -599,7 +599,7 @@
             "ISS-01"
           ],
           "tokens": 243,
-          "latencyMs": 0.27
+          "latencyMs": 0.28
         },
         "flat_hybrid": {
           "recall": 0.5,
@@ -611,7 +611,7 @@
             "SIG-02"
           ],
           "tokens": 229,
-          "latencyMs": 1.67
+          "latencyMs": 2.88
         },
         "ontology_graphrag": {
           "recall": 1,
@@ -626,7 +626,7 @@
             "ENT-01"
           ],
           "tokens": 589,
-          "latencyMs": 2.85
+          "latencyMs": 1.89
         }
       }
     },
@@ -646,7 +646,7 @@
             "SIG-02"
           ],
           "tokens": 274,
-          "latencyMs": 1.01
+          "latencyMs": 0.98
         },
         "flat_vector": {
           "recall": 0.5,
@@ -670,7 +670,7 @@
             "ISS-02"
           ],
           "tokens": 274,
-          "latencyMs": 1.47
+          "latencyMs": 1.83
         },
         "ontology_graphrag": {
           "recall": 1,
@@ -685,7 +685,7 @@
             "ENT-01"
           ],
           "tokens": 588,
-          "latencyMs": 1.68
+          "latencyMs": 3.2
         }
       }
     },
@@ -705,7 +705,7 @@
             "DEC-01"
           ],
           "tokens": 196,
-          "latencyMs": 1.1
+          "latencyMs": 1.42
         },
         "flat_vector": {
           "recall": 0.5,
@@ -717,7 +717,7 @@
             "ENT-02"
           ],
           "tokens": 183,
-          "latencyMs": 0.26
+          "latencyMs": 0.32
         },
         "flat_hybrid": {
           "recall": 0.5,
@@ -729,7 +729,7 @@
             "ISS-04"
           ],
           "tokens": 183,
-          "latencyMs": 3.01
+          "latencyMs": 1.77
         },
         "ontology_graphrag": {
           "recall": 1,
@@ -747,7 +747,7 @@
             "SIG-02"
           ],
           "tokens": 738,
-          "latencyMs": 1.88
+          "latencyMs": 2.17
         }
       }
     },
@@ -767,7 +767,7 @@
             "SIG-02"
           ],
           "tokens": 253,
-          "latencyMs": 1.04
+          "latencyMs": 2.36
         },
         "flat_vector": {
           "recall": 0.6,
@@ -779,7 +779,7 @@
             "ISS-01"
           ],
           "tokens": 254,
-          "latencyMs": 0.26
+          "latencyMs": 0.39
         },
         "flat_hybrid": {
           "recall": 0.6,
@@ -791,7 +791,7 @@
             "SIG-03"
           ],
           "tokens": 273,
-          "latencyMs": 1.57
+          "latencyMs": 2.01
         },
         "ontology_graphrag": {
           "recall": 1,
@@ -807,7 +807,7 @@
             "SIG-02"
           ],
           "tokens": 632,
-          "latencyMs": 3.32
+          "latencyMs": 1.82
         }
       }
     },
@@ -827,7 +827,7 @@
             "DEC-02"
           ],
           "tokens": 229,
-          "latencyMs": 1.28
+          "latencyMs": 0.99
         },
         "flat_vector": {
           "recall": 0.75,
@@ -839,7 +839,7 @@
             "ISS-01"
           ],
           "tokens": 210,
-          "latencyMs": 0.29
+          "latencyMs": 0.27
         },
         "flat_hybrid": {
           "recall": 0.75,
@@ -851,7 +851,7 @@
             "DEC-01"
           ],
           "tokens": 229,
-          "latencyMs": 1.51
+          "latencyMs": 3.63
         },
         "ontology_graphrag": {
           "recall": 1,
@@ -864,7 +864,7 @@
             "OUT-01"
           ],
           "tokens": 368,
-          "latencyMs": 1.62
+          "latencyMs": 1.65
         }
       }
     },
@@ -884,7 +884,7 @@
             "ENT-02"
           ],
           "tokens": 206,
-          "latencyMs": 1.01
+          "latencyMs": 0.97
         },
         "flat_vector": {
           "recall": 1,
@@ -896,7 +896,7 @@
             "DEC-01"
           ],
           "tokens": 246,
-          "latencyMs": 0.28
+          "latencyMs": 0.25
         },
         "flat_hybrid": {
           "recall": 1,
@@ -908,7 +908,7 @@
             "DEC-02"
           ],
           "tokens": 239,
-          "latencyMs": 2.57
+          "latencyMs": 1.55
         },
         "ontology_graphrag": {
           "recall": 1,
@@ -918,7 +918,7 @@
             "DEC-03"
           ],
           "tokens": 195,
-          "latencyMs": 1.94
+          "latencyMs": 1.57
         }
       }
     },
@@ -938,7 +938,7 @@
             "OUT-01"
           ],
           "tokens": 205,
-          "latencyMs": 1.13
+          "latencyMs": 2.47
         },
         "flat_vector": {
           "recall": 0.5,
@@ -950,7 +950,7 @@
             "SIG-03"
           ],
           "tokens": 254,
-          "latencyMs": 0.27
+          "latencyMs": 0.31
         },
         "flat_hybrid": {
           "recall": 0.75,
@@ -962,7 +962,7 @@
             "ISS-02"
           ],
           "tokens": 205,
-          "latencyMs": 1.78
+          "latencyMs": 2.03
         },
         "ontology_graphrag": {
           "recall": 1,
@@ -976,7 +976,7 @@
             "OUT-01"
           ],
           "tokens": 489,
-          "latencyMs": 3.03
+          "latencyMs": 1.84
         }
       }
     },
@@ -996,7 +996,7 @@
             "DEC-03"
           ],
           "tokens": 226,
-          "latencyMs": 1.01
+          "latencyMs": 1.02
         },
         "flat_vector": {
           "recall": 0.75,
@@ -1008,7 +1008,7 @@
             "ENT-02"
           ],
           "tokens": 205,
-          "latencyMs": 0.27
+          "latencyMs": 0.26
         },
         "flat_hybrid": {
           "recall": 0.5,
@@ -1020,7 +1020,7 @@
             "DEC-03"
           ],
           "tokens": 226,
-          "latencyMs": 1.46
+          "latencyMs": 3.2
         },
         "ontology_graphrag": {
           "recall": 1,
@@ -1035,7 +1035,7 @@
             "ISS-02"
           ],
           "tokens": 552,
-          "latencyMs": 1.93
+          "latencyMs": 1.9
         }
       }
     },
@@ -1055,7 +1055,7 @@
             "DEC-03"
           ],
           "tokens": 251,
-          "latencyMs": 1.12
+          "latencyMs": 1.17
         },
         "flat_vector": {
           "recall": 0.5,
@@ -1067,7 +1067,7 @@
             "ENT-01"
           ],
           "tokens": 219,
-          "latencyMs": 0.8
+          "latencyMs": 0.28
         },
         "flat_hybrid": {
           "recall": 0.75,
@@ -1079,7 +1079,7 @@
             "SIG-01"
           ],
           "tokens": 278,
-          "latencyMs": 2.09
+          "latencyMs": 1.67
         },
         "ontology_graphrag": {
           "recall": 1,
@@ -1094,7 +1094,7 @@
             "DEC-02"
           ],
           "tokens": 515,
-          "latencyMs": 2.26
+          "latencyMs": 2.91
         }
       }
     }

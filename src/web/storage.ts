@@ -1,4 +1,4 @@
-const DB_NAME = 'kerno_sqlite_vault_v1';
+const DB_NAME = 'haru_sqlite_vault_v1';
 const STORE_NAME = 'snapshots';
 const SNAPSHOT_KEY = 'main';
 

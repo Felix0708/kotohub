@@ -12,7 +12,7 @@ async function main() {
   db.close();
 
   const mdLines = [
-    `# Kerno Retrieval Benchmark Report`,
+    `# Haru Retrieval Benchmark Report`,
     ``,
     `- Generated: \`${report.generatedAt}\``,
     `- Engine: \`SQLite ${report.sqliteVersion} WASM (FTS5 + Dense Vector + WITH RECURSIVE CTE)\``,

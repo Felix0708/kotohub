@@ -143,7 +143,7 @@ export interface ProposedEdge {
 
 export interface ExtractionProposal {
   sourceTitle: string;
-  extractor: 'heuristic' | 'ollama';
+  extractor: 'heuristic' | 'ollama' | 'agy' | 'codex' | 'claude';
   nodes: ProposedNode[];
   edges: ProposedEdge[];
   rationale: string;

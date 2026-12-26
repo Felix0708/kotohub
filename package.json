@@ -1,9 +1,9 @@
 {
-  "name": "kerno",
+  "name": "haru",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Decision-centric Operational Ontology Workspace combining Obsidian markdown, Linear execution, SQLite-WASM Property Graph, GraphRAG Eval, and MCP.",
+  "description": "Haru (하루·春) — Decision-centric workspace uniting Obsidian notes, Linear tasks, SQLite-WASM Ontology, local AI (Ollama/agy/codex/claude), and MCP.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
