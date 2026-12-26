@@ -41,6 +41,7 @@ import type {
   Priority,
   RelationType,
   WorkspacePresetId,
+  WorkspaceRecord,
 } from '../core/types.js';
 import { EVAL_CASES, runBenchmarkSuite, type BenchmarkReport } from '../eval/benchmark.js';
 import { OntologyGraph } from './OntologyGraph.js';
@@ -201,9 +202,15 @@ export const App: React.FC = () => {
   const [ready, setReady] = useState(false);
   const [sqliteVersion, setSqliteVersion] = useState('');
   const [isDark, setIsDark] = useState(false);
-  const [workspaceId, setWorkspaceId] = useState<WorkspacePresetId>('po-pm');
+  const [workspaceId, setWorkspaceId] = useState<string>('default');
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [tick, setTick] = useState(0);
+
+  // Workspace switcher & creation modal
+  const [wsMenuOpen, setWsMenuOpen] = useState(false);
+  const [newWsOpen, setNewWsOpen] = useState(false);
+  const [newWsName, setNewWsName] = useState('');
+  const [newWsTemplate, setNewWsTemplate] = useState<WorkspacePresetId>('blank');
 
   // Selection & View Controls
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -261,9 +268,12 @@ export const App: React.FC = () => {
     (async () => {
       const saved = await loadSavedSqliteBytes();
       const db = await KernoDB.open(saved);
-      if (db.listWorkspaces().length === 0) {
-        seedAllPresets(db);
+      let wsList = db.listWorkspaceRecords();
+      if (wsList.length === 0) {
+        // Start cleanly with 1 starter workspace; users can add blank or template workspaces on demand
+        seedWorkspace(db, 'default', 'po-pm', '내 워크스페이스');
         await saveSqliteBytes(db.exportBytes());
+        wsList = db.listWorkspaceRecords();
       }
       if (!mounted) {
         db.close();
@@ -271,10 +281,11 @@ export const App: React.FC = () => {
       }
       dbRef.current = db;
       setSqliteVersion(db.sqliteVersion);
+      const firstWs = wsList[0].id;
+      setWorkspaceId(firstWs);
       setReady(true);
-      const initialNodes = db.listNodes('po-pm');
+      const initialNodes = db.listNodes(firstWs);
       setSelectedId(initialNodes.find((n) => n.type === 'decision')?.id ?? initialNodes[0]?.id ?? null);
-      setBenchmark(runBenchmarkSuite(db));
     })();
     return () => {
       mounted = false;
@@ -318,6 +329,8 @@ export const App: React.FC = () => {
       if (e.key === 'Escape') {
         setCmdOpen(false);
         setIngestOpen(false);
+        setWsMenuOpen(false);
+        setNewWsOpen(false);
         return;
       }
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -332,10 +345,11 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const { nodes, edges, diagnostics, events } = useMemo(() => {
+  const { workspaces, nodes, edges, diagnostics, events } = useMemo(() => {
     const db = dbRef.current;
     if (!db || !ready) {
       return {
+        workspaces: [] as WorkspaceRecord[],
         nodes: [] as OntologyNode[],
         edges: [] as OntologyEdge[],
         diagnostics: null as DiagnosticsReport | null,
@@ -343,12 +357,19 @@ export const App: React.FC = () => {
       };
     }
     return {
+      workspaces: db.listWorkspaceRecords(),
       nodes: db.listNodes(workspaceId),
       edges: db.listEdges(workspaceId),
       diagnostics: db.runDiagnostics(workspaceId),
       events: db.listEvents(workspaceId, 30),
     };
   }, [ready, workspaceId, tick]);
+
+  const currentWorkspace = useMemo(
+    () => workspaces.find((w) => w.id === workspaceId) ?? workspaces[0] ?? null,
+    [workspaces, workspaceId],
+  );
+  const currentTemplateId: WorkspacePresetId = currentWorkspace?.templateId ?? 'blank';
 
   const nodesMap = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
   const selectedNode = selectedId ? nodesMap.get(selectedId) ?? null : null;
@@ -359,8 +380,9 @@ export const App: React.FC = () => {
     return s;
   }, [diagnostics]);
 
-  const handleSwitchWorkspace = (nextId: WorkspacePresetId) => {
+  const handleSwitchWorkspace = (nextId: string) => {
     setWorkspaceId(nextId);
+    setWsMenuOpen(false);
     setImpactReport(null);
     setComparison(null);
     setLiveAsk(null);
@@ -369,22 +391,60 @@ export const App: React.FC = () => {
     if (db) {
       const wsNodes = db.listNodes(nextId);
       setSelectedId(wsNodes.find((n) => n.type === 'decision')?.id ?? wsNodes[0]?.id ?? null);
-      const sample = EVAL_CASES.find((c) => c.workspaceId === nextId);
+      const wsMeta = db.listWorkspaceRecords().find((w) => w.id === nextId);
+      const sample = EVAL_CASES.find((c) => c.workspaceId === wsMeta?.templateId);
       setAskQuery(sample?.query ?? '');
     }
   };
 
+  const handleCreateWorkspace = async () => {
+    const db = dbRef.current;
+    if (!db) return;
+    const label =
+      newWsName.trim() ||
+      (newWsTemplate === 'blank' ? `새 공간 ${workspaces.length + 1}` : PRESET_LABEL_KO[newWsTemplate].title);
+    const id = `ws-${Date.now().toString(36)}`;
+    seedWorkspace(db, id, newWsTemplate, label);
+    setNewWsOpen(false);
+    setNewWsName('');
+    setNewWsTemplate('blank');
+    await persistAndRefresh();
+    handleSwitchWorkspace(id);
+    showToast(`'${label}' 워크스페이스를 만들었어요`);
+  };
+
+  const handleDeleteWorkspace = async (targetId: string) => {
+    const db = dbRef.current;
+    if (!db || workspaces.length <= 1) return;
+    db.deleteWorkspace(targetId);
+    const remaining = db.listWorkspaceRecords();
+    await persistAndRefresh();
+    if (workspaceId === targetId && remaining[0]) {
+      handleSwitchWorkspace(remaining[0].id);
+    }
+    showToast('워크스페이스를 삭제했어요');
+  };
+
+  const runIsolatedBenchmark = useCallback(async () => {
+    const benchDb = await KernoDB.open();
+    seedAllPresets(benchDb);
+    const report = runBenchmarkSuite(benchDb);
+    benchDb.close();
+    setBenchmark(report);
+  }, []);
+
   useEffect(() => {
     const db = dbRef.current;
     if (!db || !ready || activeTab !== 'ai') return;
-    if (!askQuery) {
-      const sample = EVAL_CASES.find((c) => c.workspaceId === workspaceId) ?? EVAL_CASES[0];
-      setAskQuery(sample.query);
-      if (workspaceId !== 'blank') {
-        setComparison(db.compareRetrieval(workspaceId, sample.query, 4));
-      }
+    if (!benchmark) {
+      void runIsolatedBenchmark();
     }
-  }, [activeTab, ready, workspaceId, askQuery]);
+    if (!askQuery && currentTemplateId !== 'blank') {
+      const sample = EVAL_CASES.find((c) => c.workspaceId === currentTemplateId) ?? EVAL_CASES[0];
+      setAskQuery(sample.query);
+      setComparison(db.compareRetrieval(workspaceId, sample.query, 4));
+    }
+  }, [activeTab, ready, workspaceId, askQuery, currentTemplateId, benchmark, runIsolatedBenchmark]);
 
   // Mutations
   const handleCreateNode = async (
@@ -486,14 +546,14 @@ export const App: React.FC = () => {
   const handleResetPreset = async () => {
     const db = dbRef.current;
     if (!db) return;
-    seedWorkspace(db, workspaceId);
+    seedWorkspace(db, workspaceId, currentTemplateId, currentWorkspace?.name || '내 워크스페이스');
     setImpactReport(null);
     setComparison(null);
     setLiveAsk(null);
     const wsNodes = db.listNodes(workspaceId);
     setSelectedId(wsNodes.find((n) => n.type === 'decision')?.id ?? wsNodes[0]?.id ?? null);
     await persistAndRefresh();
-    showToast(`'${PRESET_LABEL_KO[workspaceId].title}' 샘플을 처음 상태로 되돌렸어요`);
+    showToast(`'${currentWorkspace?.name || '워크스페이스'}'를 초기화했어요`);
   };
 
   const handleExportMarkdown = () => {
@@ -652,7 +712,7 @@ export const App: React.FC = () => {
     ? 'bg-[#111318] border-white/10 text-slate-100 placeholder:text-slate-500'
     : 'bg-[#FAF9F6] border-[#E4E0D7] text-[#1F1D1A] placeholder:text-stone-400';
 
-  const currentPreset = WORKSPACE_PRESETS.find((p) => p.id === workspaceId)!;
+  const currentPreset = WORKSPACE_PRESETS.find((p) => p.id === currentTemplateId) ?? WORKSPACE_PRESETS[3];
   const issueNodes = nodes.filter((n) => n.type === 'issue');
   const activeIssues = issueNodes.filter((n) => n.status !== 'done');
   const filteredNotes = noteTypeFilter === 'all' ? nodes : nodes.filter((n) => n.type === noteTypeFilter);
@@ -683,31 +743,73 @@ export const App: React.FC = () => {
 
           <div className={`mx-1 h-5 w-px ${isDark ? 'bg-white/10' : 'bg-[#E4E0D7]'}`} />
 
-          {/* Friendly Workspace Switcher Pills */}
-          <div
-            className={`flex items-center gap-1 rounded-xl p-1 ${
-              isDark ? 'bg-white/[0.04]' : 'bg-[#F2F0EB]'
-            }`}
-          >
-            {WORKSPACE_PRESETS.map((p) => {
-              const active = workspaceId === p.id;
-              return (
-                <button
-                  key={p.id}
-                  onClick={() => handleSwitchWorkspace(p.id)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                    active
-                      ? isDark
-                        ? 'bg-[#252B3B] text-white shadow-xs'
-                        : 'bg-white text-[#1F1D1A] shadow-xs'
-                      : `${textMuted} hover:text-current`
-                  }`}
-                  title={p.subtitle}
-                >
-                  {PRESET_LABEL_KO[p.id].short}
-                </button>
-              );
-            })}
+          {/* Notion/Linear-style Dynamic Workspace Dropdown */}
+          <div className="relative">
+            <button
+              onClick={() => setWsMenuOpen((v) => !v)}
+              className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                isDark
+                  ? 'border-white/10 bg-white/[0.04] text-slate-100 hover:bg-white/[0.08]'
+                  : 'border-[#E4E0D7] bg-[#F7F6F2] text-[#1F1D1A] hover:bg-[#EFECE4]'
+              }`}
+            >
+              <span className="max-w-[160px] truncate">{currentWorkspace?.name || '내 워크스페이스'}</span>
+              <ChevronDown className="h-3.5 w-3.5 opacity-60" />
+            </button>
+
+            {wsMenuOpen && (
+              <div
+                className={`absolute left-0 z-40 mt-1.5 w-64 rounded-2xl border p-1.5 shadow-xl ${surfaceCard}`}
+              >
+                <div className={`px-2.5 py-1.5 text-[10px] font-semibold ${textMuted}`}>내 워크스페이스</div>
+                <div className="space-y-0.5">
+                  {workspaces.map((w) => {
+                    const active = w.id === workspaceId;
+                    return (
+                      <div
+                        key={w.id}
+                        className={`flex items-center justify-between rounded-xl px-2.5 py-1.5 text-xs ${
+                          active
+                            ? isDark
+                              ? 'bg-indigo-500/20 font-semibold text-indigo-200'
+                              : 'bg-indigo-50 font-semibold text-indigo-700'
+                            : 'hover:bg-black/5 dark:hover:bg-white/5'
+                        }`}
+                      >
+                        <button
+                          onClick={() => handleSwitchWorkspace(w.id)}
+                          className="flex-1 truncate text-left"
+                        >
+                          {w.name}
+                        </button>
+                        {workspaces.length > 1 && (
+                          <button
+                            onClick={() => handleDeleteWorkspace(w.id)}
+                            className="ml-2 rounded p-0.5 text-stone-400 hover:text-rose-500"
+                            title="워크스페이스 삭제"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="mt-1.5 border-t border-black/10 pt-1.5 dark:border-white/10">
+                  <button
+                    onClick={() => {
+                      setWsMenuOpen(false);
+                      setNewWsName('');
+                      setNewWsTemplate('blank');
+                      setNewWsOpen(true);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold text-indigo-600 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-500/15"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> 새 워크스페이스 추가
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -715,7 +817,7 @@ export const App: React.FC = () => {
         <div className="flex items-center gap-2">
           <button
             onClick={() => {
-              const sample = SAMPLE_MEETING_NOTES[workspaceId];
+              const sample = SAMPLE_MEETING_NOTES[currentTemplateId];
               setIngestTitle(sample.title);
               setIngestRaw(sample.body);
               setProposal(null);
@@ -898,7 +1000,7 @@ export const App: React.FC = () => {
                 <div className="flex flex-wrap items-end justify-between gap-4">
                   <div>
                     <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-500/10 px-3 py-1 text-xs font-medium text-indigo-600 dark:text-indigo-300">
-                      <span>{PRESET_LABEL_KO[workspaceId].title}</span>
+                      <span>{currentWorkspace?.name || '내 워크스페이스'}</span>
                     </div>
                     <h1 className="mt-2.5 text-2xl font-bold tracking-tight">
                       오늘의 생각과 일을 한 흐름으로 정리해 보세요
@@ -986,7 +1088,7 @@ export const App: React.FC = () => {
                   <div className="mt-3 grid gap-2.5 md:grid-cols-3">
                     <button
                       onClick={() => {
-                        const sample = SAMPLE_MEETING_NOTES[workspaceId];
+                        const sample = SAMPLE_MEETING_NOTES[currentTemplateId];
                         setIngestTitle(sample.title);
                         setIngestRaw(sample.body);
                         setProposal(null);
@@ -1909,7 +2011,7 @@ export const App: React.FC = () => {
 
                   {/* Quick Sample Questions */}
                   <div className="mt-3 flex flex-wrap gap-2">
-                    {EVAL_CASES.filter((c) => c.workspaceId === workspaceId)
+                    {EVAL_CASES.filter((c) => c.workspaceId === currentTemplateId)
                       .slice(0, 3)
                       .map((c) => (
                         <button
@@ -2051,11 +2153,9 @@ export const App: React.FC = () => {
                     <div className="mt-4 space-y-3">
                       <div className="flex justify-end">
                         <button
-                          onClick={() => {
-                            if (dbRef.current) {
-                              setBenchmark(runBenchmarkSuite(dbRef.current));
-                              showToast('18개 시나리오 벤치마크를 다시 측정했어요');
-                            }
+                          onClick={async () => {
+                            await runIsolatedBenchmark();
+                            showToast('18개 시나리오 벤치마크를 다시 측정했어요');
                           }}
                           className="rounded-xl bg-indigo-500/15 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-500/25 dark:text-indigo-300"
                         >
@@ -2244,6 +2344,92 @@ export const App: React.FC = () => {
                 </div>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Create New Workspace Modal */}
+      {newWsOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          onClick={() => setNewWsOpen(false)}
+        >
+          <div
+            className={`w-full max-w-md rounded-2xl border p-6 shadow-2xl ${surfaceCard}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold">새 워크스페이스 만들기</h3>
+              <button onClick={() => setNewWsOpen(false)} className={textMuted}>
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className={`mt-1 text-xs ${textMuted}`}>
+              빈 공간으로 바로 시작하거나, 필요한 템플릿을 골라 추가할 수 있어요.
+            </p>
+
+            <div className="mt-4 space-y-3">
+              <div>
+                <label className="text-xs font-semibold">이름</label>
+                <input
+                  autoFocus
+                  aria-label="새 워크스페이스 이름"
+                  value={newWsName}
+                  onChange={(e) => setNewWsName(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && handleCreateWorkspace()}
+                  placeholder="예: 이직 준비, 신규 프로젝트, 팀 업무"
+                  className={`mt-1.5 w-full rounded-xl border px-3.5 py-2 text-sm outline-none focus:border-indigo-400 ${inputBg}`}
+                />
+              </div>
+
+              <div>
+                <div className="text-xs font-semibold">시작 방식</div>
+                <div className="mt-1.5 space-y-1.5">
+                  {[
+                    { id: 'blank' as const, title: '빈 공간으로 시작', desc: '아무것도 없는 깨끗한 공간에서 직접 작성' },
+                    { id: 'po-pm' as const, title: 'AI 제품 기획 템플릿 (PO · PM)', desc: '고객 VoC → 가설 결정 → 스프린트 → KPI 예시 포함' },
+                    { id: 'kr-jp-bd' as const, title: '한·일 B2B 확장 템플릿 (BD · FDE)', desc: '일본 고객 미팅·제휴 → PoC → ARR 예시 포함' },
+                    { id: 'eng-ax' as const, title: 'AI · 데이터 플랫폼 템플릿 (개발 · AX)', desc: '장애 분석 → ADR → 배포 → SLA 예시 포함' },
+                  ].map((opt) => {
+                    const selected = newWsTemplate === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setNewWsTemplate(opt.id)}
+                        className={`w-full rounded-xl border p-2.5 text-left transition ${
+                          selected
+                            ? isDark
+                              ? 'border-indigo-400 bg-indigo-500/15'
+                              : 'border-indigo-500 bg-indigo-50/70'
+                            : isDark
+                              ? 'border-white/10 hover:bg-white/5'
+                              : 'border-[#E6E2D8] hover:bg-[#FAF9F6]'
+                        }`}
+                      >
+                        <div className="text-xs font-semibold">{opt.title}</div>
+                        <div className={`mt-0.5 text-[11px] ${textMuted}`}>{opt.desc}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                onClick={() => setNewWsOpen(false)}
+                className={`rounded-xl border px-3.5 py-1.5 text-xs font-medium ${surfaceCard}`}
+              >
+                취소
+              </button>
+              <button
+                onClick={handleCreateWorkspace}
+                className="rounded-xl bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
+              >
+                워크스페이스 만들기
+              </button>
+            </div>
           </div>
         </div>
       )}

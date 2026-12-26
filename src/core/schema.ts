@@ -1,6 +1,13 @@
 export const SCHEMA_SQL = `
 PRAGMA foreign_keys = ON;
 
+CREATE TABLE IF NOT EXISTS workspaces (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  template_id TEXT NOT NULL DEFAULT 'blank',
+  created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS nodes (
   id TEXT NOT NULL,
   workspace_id TEXT NOT NULL,

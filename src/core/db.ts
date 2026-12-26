@@ -27,6 +27,8 @@ import type {
   RelationType,
   RetrievalOutput,
   SearchHit,
+  WorkspacePresetId,
+  WorkspaceRecord,
 } from './types.js';
 
 // Minimal typing for sqlite-wasm OO1 API
@@ -277,9 +279,45 @@ export class KernoDB {
   }
 
   listWorkspaces(): string[] {
-    return this.queryRows(`SELECT DISTINCT workspace_id FROM nodes ORDER BY workspace_id`).map((r) =>
-      String(r.workspace_id),
+    return this.queryRows(
+      `SELECT id AS workspace_id FROM workspaces
+       UNION
+       SELECT DISTINCT workspace_id FROM nodes
+       ORDER BY workspace_id`,
+    ).map((r) => String(r.workspace_id));
+  }
+
+  listWorkspaceRecords(): WorkspaceRecord[] {
+    const rows = this.queryRows(`SELECT id, name, template_id, created_at FROM workspaces ORDER BY created_at ASC`);
+    return rows.map((r) => ({
+      id: String(r.id),
+      name: String(r.name),
+      templateId: (String(r.template_id || 'blank') as WorkspacePresetId),
+      createdAt: String(r.created_at),
+    }));
+  }
+
+  upsertWorkspaceRecord(id: string, name: string, templateId: WorkspacePresetId = 'blank'): WorkspaceRecord {
+    const now = nowIso();
+    this.runSql(
+      `INSERT INTO workspaces (id, name, template_id, created_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET name = excluded.name`,
+      [id, name.trim() || id, templateId, now],
     );
+    const rows = this.queryRows(`SELECT id, name, template_id, created_at FROM workspaces WHERE id = ?`, [id]);
+    const r = rows[0];
+    return {
+      id: String(r.id),
+      name: String(r.name),
+      templateId: String(r.template_id || 'blank') as WorkspacePresetId,
+      createdAt: String(r.created_at),
+    };
+  }
+
+  deleteWorkspace(workspaceId: string): void {
+    this.clearWorkspace(workspaceId);
+    this.runSql(`DELETE FROM workspaces WHERE id = ?`, [workspaceId]);
   }
 
   getNode(workspaceId: string, id: string): OntologyNode | null {

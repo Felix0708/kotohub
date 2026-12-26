@@ -523,36 +523,43 @@ const SEED_DATA: Record<Exclude<WorkspacePresetId, 'blank'>, { nodes: SeedNode[]
   },
 };
 
-export function seedWorkspace(db: KernoDB, presetId: WorkspacePresetId): void {
-  db.clearWorkspace(presetId);
-  if (presetId === 'blank') return;
+export function seedWorkspace(
+  db: KernoDB,
+  workspaceId: string,
+  templateId: WorkspacePresetId = (workspaceId in SEED_DATA ? (workspaceId as WorkspacePresetId) : 'blank'),
+  displayName?: string,
+): void {
+  db.clearWorkspace(workspaceId);
+  const presetMeta = WORKSPACE_PRESETS.find((p) => p.id === templateId);
+  db.upsertWorkspaceRecord(workspaceId, displayName || presetMeta?.name || workspaceId, templateId);
+  if (templateId === 'blank') return;
 
-  const data = SEED_DATA[presetId];
+  const data = SEED_DATA[templateId];
   for (const n of data.nodes) {
     db.upsertNode({
       ...n,
-      workspaceId: presetId,
+      workspaceId,
       actor: 'seed',
-      reason: `Loaded ${presetId} preset`,
+      reason: `Loaded ${templateId} template`,
       syncWikiLinks: false,
     });
   }
   for (const e of data.edges) {
     db.addEdge({
-      workspaceId: presetId,
+      workspaceId,
       sourceId: e.sourceId,
       targetId: e.targetId,
       relation: e.relation,
       weight: e.weight ?? 1.0,
       note: e.note,
       actor: 'seed',
-      reason: `Loaded ${presetId} preset edge`,
+      reason: `Loaded ${templateId} template edge`,
     });
   }
 }
 
 export function seedAllPresets(db: KernoDB): void {
-  seedWorkspace(db, 'po-pm');
-  seedWorkspace(db, 'kr-jp-bd');
-  seedWorkspace(db, 'eng-ax');
+  seedWorkspace(db, 'po-pm', 'po-pm', 'AI 제품 기획');
+  seedWorkspace(db, 'kr-jp-bd', 'kr-jp-bd', '한·일 B2B 확장');
+  seedWorkspace(db, 'eng-ax', 'eng-ax', 'AI · 데이터 플랫폼');
 }

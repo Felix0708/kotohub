@@ -156,3 +156,10 @@ export interface WorkspacePresetMeta {
   subtitle: string;
   targetRoles: string[];
 }
+
+export interface WorkspaceRecord {
+  id: string;
+  name: string;
+  templateId: WorkspacePresetId;
+  createdAt: string;
+}
