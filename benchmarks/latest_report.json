@@ -1,0 +1,1102 @@
+{
+  "generatedAt": "2026-12-26T09:59:59.300Z",
+  "sqliteVersion": "3.55.0",
+  "totalCases": 18,
+  "summaries": [
+    {
+      "method": "flat_bm25",
+      "label": "Flat BM25 (SQLite FTS5)",
+      "avgNodeRecall": 0.658,
+      "criticalHopRecall": 0.528,
+      "fullChainHitRate": 0.5,
+      "avgTokens": 223,
+      "avgLatencyMs": 1.42,
+      "p95LatencyMs": 3.84,
+      "casesEvaluated": 18
+    },
+    {
+      "method": "flat_vector",
+      "label": "Flat Dense Vector",
+      "avgNodeRecall": 0.575,
+      "criticalHopRecall": 0.417,
+      "fullChainHitRate": 0.278,
+      "avgTokens": 236,
+      "avgLatencyMs": 0.38,
+      "p95LatencyMs": 0.8,
+      "casesEvaluated": 18
+    },
+    {
+      "method": "flat_hybrid",
+      "label": "Flat Hybrid (BM25 + Vector RRF)",
+      "avgNodeRecall": 0.644,
+      "criticalHopRecall": 0.5,
+      "fullChainHitRate": 0.444,
+      "avgTokens": 233,
+      "avgLatencyMs": 2.17,
+      "p95LatencyMs": 3.76,
+      "casesEvaluated": 18
+    },
+    {
+      "method": "ontology_graphrag",
+      "label": "Ontology GraphRAG (Hybrid + Recursive CTE)",
+      "avgNodeRecall": 1,
+      "criticalHopRecall": 1,
+      "fullChainHitRate": 1,
+      "avgTokens": 495,
+      "avgLatencyMs": 2.42,
+      "p95LatencyMs": 4.87,
+      "casesEvaluated": 18
+    }
+  ],
+  "details": [
+    {
+      "caseId": "pm-01",
+      "workspaceId": "po-pm",
+      "category": "multi_hop_impact",
+      "query": "온보딩 이탈 인터뷰 결과로 파생된 실행 이슈와 목표 활성화율 KPI는?",
+      "results": {
+        "flat_bm25": {
+          "recall": 0.5,
+          "criticalRecall": 0.5,
+          "retrievedIds": [
+            "SIG-01",
+            "ISS-04",
+            "SIG-03",
+            "OUT-01"
+          ],
+          "tokens": 234,
+          "latencyMs": 3.84
+        },
+        "flat_vector": {
+          "recall": 0.5,
+          "criticalRecall": 0.5,
+          "retrievedIds": [
+            "OUT-01",
+            "SIG-01",
+            "SIG-03",
+            "DEC-03"
+          ],
+          "tokens": 245,
+          "latencyMs": 0.7
+        },
+        "flat_hybrid": {
+          "recall": 0.5,
+          "criticalRecall": 0.5,
+          "retrievedIds": [
+            "SIG-01",
+            "OUT-01",
+            "SIG-03",
+            "ISS-04"
+          ],
+          "tokens": 234,
+          "latencyMs": 2.81
+        },
+        "ontology_graphrag": {
+          "recall": 1,
+          "criticalRecall": 1,
+          "retrievedIds": [
+            "SIG-01",
+            "OUT-01",
+            "DEC-01",
+            "ISS-01",
+            "ENT-01"
+          ],
+          "tokens": 413,
+          "latencyMs": 4.87
+        }
+      }
+    },
+    {
+      "caseId": "pm-02",
+      "workspaceId": "po-pm",
+      "category": "blocker_to_kpi",
+      "query": "AI 요약 환각 CS 티켓 급증 대응을 막고 있는 블로킹 이슈와 영향받는 지표는?",
+      "results": {
+        "flat_bm25": {
+          "recall": 0.6,
+          "criticalRecall": 1,
+          "retrievedIds": [
+            "SIG-02",
+            "OUT-02",
+            "ISS-03",
+            "ENT-02"
+          ],
+          "tokens": 185,
+          "latencyMs": 1.4
+        },
+        "flat_vector": {
+          "recall": 0.6,
+          "criticalRecall": 1,
+          "retrievedIds": [
+            "SIG-02",
+            "OUT-02",
+            "ISS-03",
+            "SIG-01"
+          ],
+          "tokens": 225,
+          "latencyMs": 0.56
+        },
+        "flat_hybrid": {
+          "recall": 0.6,
+          "criticalRecall": 1,
+          "retrievedIds": [
+            "SIG-02",
+            "OUT-02",
+            "ISS-03",
+            "ENT-02"
+          ],
+          "tokens": 185,
+          "latencyMs": 2.2
+        },
+        "ontology_graphrag": {
+          "recall": 1,
+          "criticalRecall": 1,
+          "retrievedIds": [
+            "SIG-02",
+            "OUT-02",
+            "DEC-02",
+            "ISS-02",
+            "ENT-02",
+            "ISS-03"
+          ],
+          "tokens": 537,
+          "latencyMs": 2.21
+        }
+      }
+    },
+    {
+      "caseId": "pm-03",
+      "workspaceId": "po-pm",
+      "category": "contradiction_audit",
+      "query": "게이미피케이션 A/B 테스트 반박 근거 때문에 중단 검토해야 할 진행 중 이슈는?",
+      "results": {
+        "flat_bm25": {
+          "recall": 1,
+          "criticalRecall": 1,
+          "retrievedIds": [
+            "SIG-03",
+            "ISS-04",
+            "DEC-03",
+            "ENT-02"
+          ],
+          "tokens": 220,
+          "latencyMs": 2.53
+        },
+        "flat_vector": {
+          "recall": 1,
+          "criticalRecall": 1,
+          "retrievedIds": [
+            "SIG-03",
+            "ISS-04",
+            "DEC-03",
+            "SIG-02"
+          ],
+          "tokens": 259,
+          "latencyMs": 0.41
+        },
+        "flat_hybrid": {
+          "recall": 1,
+          "criticalRecall": 1,
+          "retrievedIds": [
+            "SIG-03",
+            "ISS-04",
+            "DEC-03",
+            "ISS-05"
+          ],
+          "tokens": 245,
+          "latencyMs": 1.97
+        },
+        "ontology_graphrag": {
+          "recall": 1,
+          "criticalRecall": 1,
+          "retrievedIds": [
+            "SIG-03",
+            "ISS-04",
+            "DEC-03"
+          ],
+          "tokens": 319,
+          "latencyMs": 1.96
+        }
+      }
+    },
+    {
+      "caseId": "pm-04",
+      "workspaceId": "po-pm",
+      "category": "blocker_to_kpi",
+      "query": "검색 인덱스 Span 메타데이터 작업이 지연되면 어떤 UI 이슈와 고객 NPS 목표가 타격을 받나?",
+      "results": {
+        "flat_bm25": {
+          "recall": 0.25,
+          "criticalRecall": 0,
+          "retrievedIds": [
+            "ISS-03",
+            "ISS-01",
+            "DEC-01",
+            "ISS-04"
+          ],
+          "tokens": 215,
+          "latencyMs": 1.18
+        },
+        "flat_vector": {
+          "recall": 0.25,
+          "criticalRecall": 0,
+          "retrievedIds": [
+            "ISS-03",
+            "SIG-03",
+            "DEC-01",
+            "SIG-01"
+          ],
+          "tokens": 289,
+          "latencyMs": 0.37
+        },
+        "flat_hybrid": {
+          "recall": 0.25,
+          "criticalRecall": 0,
+          "retrievedIds": [
+            "ISS-03",
+            "DEC-01",
+            "ISS-05",
+            "ISS-04"
+          ],
+          "tokens": 230,
+          "latencyMs": 3.76
+        },
+        "ontology_graphrag": {
+          "recall": 1,
+          "criticalRecall": 1,
+          "retrievedIds": [
+            "ISS-03",
+            "DEC-01",
+            "ISS-02",
+            "DEC-02",
+            "OUT-01",
+            "ENT-02",
+            "ISS-01",
+            "SIG-01",
+            "OUT-02",
+            "SIG-02",
+            "ENT-01"
+          ],
+          "tokens": 698,
+          "latencyMs": 2.42
+        }
+      }
+    },
+    {
+      "caseId": "pm-05",
+      "workspaceId": "po-pm",
+      "category": "multi_hop_impact",
+      "query": "AI Copilot 서비스 모듈에 연결된 실행 이슈들과 그 근거 결정은?",
+      "results": {
+        "flat_bm25": {
+          "recall": 0.25,
+          "criticalRecall": 0,
+          "retrievedIds": [
+            "ENT-02",
+            "ENT-01",
+            "SIG-04",
+            "ISS-05"
+          ],
+          "tokens": 162,
+          "latencyMs": 1.2
+        },
+        "flat_vector": {
+          "recall": 0.25,
+          "criticalRecall": 0,
+          "retrievedIds": [
+            "ISS-05",
+            "ENT-02",
+            "DEC-03",
+            "ISS-04"
+          ],
+          "tokens": 184,
+          "latencyMs": 0.32
+        },
+        "flat_hybrid": {
+          "recall": 0.25,
+          "criticalRecall": 0,
+          "retrievedIds": [
+            "ENT-02",
+            "ISS-05",
+            "SIG-04",
+            "SIG-02"
+          ],
+          "tokens": 203,
+          "latencyMs": 2.9
+        },
+        "ontology_graphrag": {
+          "recall": 1,
+          "criticalRecall": 1,
+          "retrievedIds": [
+            "ENT-02",
+            "ISS-05",
+            "ISS-02",
+            "ISS-03",
+            "DEC-02",
+            "OUT-02"
+          ],
+          "tokens": 446,
+          "latencyMs": 2.28
+        }
+      }
+    },
+    {
+      "caseId": "pm-06",
+      "workspaceId": "po-pm",
+      "category": "multi_hop_impact",
+      "query": "역할별 원클릭 온보딩 프리셋 결정이 바뀌면 영향받는 모듈과 목표 지표는?",
+      "results": {
+        "flat_bm25": {
+          "recall": 0.75,
+          "criticalRecall": 0.5,
+          "retrievedIds": [
+            "DEC-01",
+            "ISS-01",
+            "OUT-01",
+            "DEC-03"
+          ],
+          "tokens": 202,
+          "latencyMs": 1.25
+        },
+        "flat_vector": {
+          "recall": 0.5,
+          "criticalRecall": 0,
+          "retrievedIds": [
+            "DEC-01",
+            "DEC-03",
+            "SIG-01",
+            "ISS-01"
+          ],
+          "tokens": 241,
+          "latencyMs": 0.4
+        },
+        "flat_hybrid": {
+          "recall": 0.5,
+          "criticalRecall": 0,
+          "retrievedIds": [
+            "DEC-01",
+            "ISS-01",
+            "DEC-03",
+            "SIG-01"
+          ],
+          "tokens": 241,
+          "latencyMs": 1.76
+        },
+        "ontology_graphrag": {
+          "recall": 1,
+          "criticalRecall": 1,
+          "retrievedIds": [
+            "DEC-01",
+            "ISS-01",
+            "OUT-01",
+            "SIG-01",
+            "ENT-01"
+          ],
+          "tokens": 374,
+          "latencyMs": 3.32
+        }
+      }
+    },
+    {
+      "caseId": "bd-01",
+      "workspaceId": "kr-jp-bd",
+      "category": "blocker_to_kpi",
+      "query": "도쿄 리테일 A사 보안 요구사항 때문에 생긴 작업 중 PoC 배포를 막고 있는 이슈와 매출 목표는?",
+      "results": {
+        "flat_bm25": {
+          "recall": 0.6,
+          "criticalRecall": 0.5,
+          "retrievedIds": [
+            "SIG-01",
+            "ENT-01",
+            "ISS-02",
+            "ISS-01"
+          ],
+          "tokens": 215,
+          "latencyMs": 1.12
+        },
+        "flat_vector": {
+          "recall": 0.6,
+          "criticalRecall": 0.5,
+          "retrievedIds": [
+            "SIG-01",
+            "DEC-01",
+            "OUT-01",
+            "ENT-01"
+          ],
+          "tokens": 231,
+          "latencyMs": 0.34
+        },
+        "flat_hybrid": {
+          "recall": 0.6,
+          "criticalRecall": 0.5,
+          "retrievedIds": [
+            "SIG-01",
+            "ENT-01",
+            "DEC-01",
+            "ISS-02"
+          ],
+          "tokens": 229,
+          "latencyMs": 1.81
+        },
+        "ontology_graphrag": {
+          "recall": 1,
+          "criticalRecall": 1,
+          "retrievedIds": [
+            "SIG-01",
+            "ENT-01",
+            "DEC-01",
+            "ISS-02",
+            "ISS-01",
+            "OUT-01"
+          ],
+          "tokens": 466,
+          "latencyMs": 1.88
+        }
+      }
+    },
+    {
+      "caseId": "bd-02",
+      "workspaceId": "kr-jp-bd",
+      "category": "cross_lingual",
+      "query": "日本 SI 파트너 B사 稟議書 ROI 요구사항에서 파생된 실행 이슈와 ARR 목표는?",
+      "results": {
+        "flat_bm25": {
+          "recall": 0.8,
+          "criticalRecall": 0.5,
+          "retrievedIds": [
+            "SIG-02",
+            "ISS-03",
+            "DEC-02",
+            "ENT-02"
+          ],
+          "tokens": 218,
+          "latencyMs": 2.13
+        },
+        "flat_vector": {
+          "recall": 0.8,
+          "criticalRecall": 0.5,
+          "retrievedIds": [
+            "ENT-02",
+            "OUT-01",
+            "SIG-02",
+            "DEC-02"
+          ],
+          "tokens": 213,
+          "latencyMs": 0.4
+        },
+        "flat_hybrid": {
+          "recall": 0.8,
+          "criticalRecall": 0.5,
+          "retrievedIds": [
+            "SIG-02",
+            "ENT-02",
+            "DEC-02",
+            "OUT-01"
+          ],
+          "tokens": 213,
+          "latencyMs": 1.8
+        },
+        "ontology_graphrag": {
+          "recall": 1,
+          "criticalRecall": 1,
+          "retrievedIds": [
+            "SIG-02",
+            "ENT-02",
+            "DEC-02",
+            "ISS-03",
+            "OUT-01"
+          ],
+          "tokens": 370,
+          "latencyMs": 2.34
+        }
+      }
+    },
+    {
+      "caseId": "bd-03",
+      "workspaceId": "kr-jp-bd",
+      "category": "contradiction_audit",
+      "query": "일본 APPI 개인정보보호법 검토로 반박된 기존 출시 계획은 무엇인가?",
+      "results": {
+        "flat_bm25": {
+          "recall": 1,
+          "criticalRecall": 1,
+          "retrievedIds": [
+            "SIG-03",
+            "SIG-01",
+            "DEC-03",
+            "ISS-03"
+          ],
+          "tokens": 276,
+          "latencyMs": 1.17
+        },
+        "flat_vector": {
+          "recall": 0.5,
+          "criticalRecall": 0,
+          "retrievedIds": [
+            "SIG-03",
+            "ISS-01",
+            "SIG-01",
+            "ISS-02"
+          ],
+          "tokens": 263,
+          "latencyMs": 0.31
+        },
+        "flat_hybrid": {
+          "recall": 1,
+          "criticalRecall": 1,
+          "retrievedIds": [
+            "SIG-03",
+            "SIG-01",
+            "DEC-03",
+            "ISS-01"
+          ],
+          "tokens": 274,
+          "latencyMs": 2.99
+        },
+        "ontology_graphrag": {
+          "recall": 1,
+          "criticalRecall": 1,
+          "retrievedIds": [
+            "SIG-03",
+            "SIG-01",
+            "DEC-03",
+            "DEC-01",
+            "OUT-01",
+            "ISS-01",
+            "ISS-02"
+          ],
+          "tokens": 626,
+          "latencyMs": 1.82
+        }
+      }
+    },
+    {
+      "caseId": "bd-04",
+      "workspaceId": "kr-jp-bd",
+      "category": "multi_hop_impact",
+      "query": "일본어 PII 마스킹 미들웨어 지연 시 영향받는 고객사와 최종 비즈니스 성과는?",
+      "results": {
+        "flat_bm25": {
+          "recall": 0.5,
+          "criticalRecall": 0,
+          "retrievedIds": [
+            "ISS-01",
+            "ISS-02",
+            "DEC-01",
+            "SIG-01"
+          ],
+          "tokens": 243,
+          "latencyMs": 1.03
+        },
+        "flat_vector": {
+          "recall": 0.25,
+          "criticalRecall": 0,
+          "retrievedIds": [
+            "DEC-01",
+            "SIG-02",
+            "DEC-02",
+            "ISS-01"
+          ],
+          "tokens": 243,
+          "latencyMs": 0.27
+        },
+        "flat_hybrid": {
+          "recall": 0.5,
+          "criticalRecall": 0,
+          "retrievedIds": [
+            "DEC-01",
+            "ISS-01",
+            "ISS-02",
+            "SIG-02"
+          ],
+          "tokens": 229,
+          "latencyMs": 1.67
+        },
+        "ontology_graphrag": {
+          "recall": 1,
+          "criticalRecall": 1,
+          "retrievedIds": [
+            "DEC-01",
+            "ISS-01",
+            "OUT-01",
+            "ISS-02",
+            "SIG-01",
+            "DEC-02",
+            "ENT-01"
+          ],
+          "tokens": 589,
+          "latencyMs": 2.85
+        }
+      }
+    },
+    {
+      "caseId": "bd-05",
+      "workspaceId": "kr-jp-bd",
+      "category": "cross_lingual",
+      "query": "顧客ヒアリング 도쿄 리전 격리 요구와 연결된 아키텍처 결정 및 PoC 이슈는?",
+      "results": {
+        "flat_bm25": {
+          "recall": 0.75,
+          "criticalRecall": 0.5,
+          "retrievedIds": [
+            "SIG-01",
+            "DEC-01",
+            "ISS-02",
+            "SIG-02"
+          ],
+          "tokens": 274,
+          "latencyMs": 1.01
+        },
+        "flat_vector": {
+          "recall": 0.5,
+          "criticalRecall": 0,
+          "retrievedIds": [
+            "SIG-01",
+            "ISS-04",
+            "DEC-01",
+            "SIG-02"
+          ],
+          "tokens": 275,
+          "latencyMs": 0.3
+        },
+        "flat_hybrid": {
+          "recall": 0.75,
+          "criticalRecall": 0.5,
+          "retrievedIds": [
+            "SIG-01",
+            "DEC-01",
+            "SIG-02",
+            "ISS-02"
+          ],
+          "tokens": 274,
+          "latencyMs": 1.47
+        },
+        "ontology_graphrag": {
+          "recall": 1,
+          "criticalRecall": 1,
+          "retrievedIds": [
+            "SIG-01",
+            "DEC-01",
+            "OUT-01",
+            "ISS-01",
+            "ISS-02",
+            "DEC-02",
+            "ENT-01"
+          ],
+          "tokens": 588,
+          "latencyMs": 1.68
+        }
+      }
+    },
+    {
+      "caseId": "bd-06",
+      "workspaceId": "kr-jp-bd",
+      "category": "multi_hop_impact",
+      "query": "일본 엔터프라이즈 ARR 3.5억 목표에 연결된 모든 전략 결정과 핵심 마일스톤은?",
+      "results": {
+        "flat_bm25": {
+          "recall": 0.75,
+          "criticalRecall": 1,
+          "retrievedIds": [
+            "OUT-01",
+            "ENT-02",
+            "DEC-02",
+            "DEC-01"
+          ],
+          "tokens": 196,
+          "latencyMs": 1.1
+        },
+        "flat_vector": {
+          "recall": 0.5,
+          "criticalRecall": 0.5,
+          "retrievedIds": [
+            "OUT-01",
+            "ISS-04",
+            "DEC-01",
+            "ENT-02"
+          ],
+          "tokens": 183,
+          "latencyMs": 0.26
+        },
+        "flat_hybrid": {
+          "recall": 0.5,
+          "criticalRecall": 0.5,
+          "retrievedIds": [
+            "OUT-01",
+            "ENT-02",
+            "DEC-01",
+            "ISS-04"
+          ],
+          "tokens": 183,
+          "latencyMs": 3.01
+        },
+        "ontology_graphrag": {
+          "recall": 1,
+          "criticalRecall": 1,
+          "retrievedIds": [
+            "OUT-01",
+            "ENT-02",
+            "DEC-01",
+            "DEC-02",
+            "ISS-02",
+            "ISS-03",
+            "ENT-01",
+            "ISS-01",
+            "SIG-01",
+            "SIG-02"
+          ],
+          "tokens": 738,
+          "latencyMs": 1.88
+        }
+      }
+    },
+    {
+      "caseId": "eng-01",
+      "workspaceId": "eng-ax",
+      "category": "blocker_to_kpi",
+      "query": "RAG P95 6.8초 지연 장애 분석에서 나온 결정과 블루그린 배포를 막고 있는 이슈, 최종 SLA는?",
+      "results": {
+        "flat_bm25": {
+          "recall": 0.6,
+          "criticalRecall": 0.5,
+          "retrievedIds": [
+            "SIG-01",
+            "OUT-01",
+            "DEC-01",
+            "SIG-02"
+          ],
+          "tokens": 253,
+          "latencyMs": 1.04
+        },
+        "flat_vector": {
+          "recall": 0.6,
+          "criticalRecall": 0.5,
+          "retrievedIds": [
+            "SIG-01",
+            "OUT-01",
+            "SIG-03",
+            "ISS-01"
+          ],
+          "tokens": 254,
+          "latencyMs": 0.26
+        },
+        "flat_hybrid": {
+          "recall": 0.6,
+          "criticalRecall": 0.5,
+          "retrievedIds": [
+            "SIG-01",
+            "OUT-01",
+            "DEC-01",
+            "SIG-03"
+          ],
+          "tokens": 273,
+          "latencyMs": 1.57
+        },
+        "ontology_graphrag": {
+          "recall": 1,
+          "criticalRecall": 1,
+          "retrievedIds": [
+            "SIG-01",
+            "OUT-01",
+            "DEC-01",
+            "DEC-02",
+            "ISS-02",
+            "ISS-01",
+            "ISS-03",
+            "SIG-02"
+          ],
+          "tokens": 632,
+          "latencyMs": 3.32
+        }
+      }
+    },
+    {
+      "caseId": "eng-02",
+      "workspaceId": "eng-ax",
+      "category": "multi_hop_impact",
+      "query": "보안팀 DataHub 계보 감사 피드백으로 시작된 NiFi 이슈와 대상 파이프라인은?",
+      "results": {
+        "flat_bm25": {
+          "recall": 0.75,
+          "criticalRecall": 0.5,
+          "retrievedIds": [
+            "SIG-02",
+            "ENT-02",
+            "DEC-01",
+            "DEC-02"
+          ],
+          "tokens": 229,
+          "latencyMs": 1.28
+        },
+        "flat_vector": {
+          "recall": 0.75,
+          "criticalRecall": 0.5,
+          "retrievedIds": [
+            "SIG-02",
+            "ENT-02",
+            "DEC-02",
+            "ISS-01"
+          ],
+          "tokens": 210,
+          "latencyMs": 0.29
+        },
+        "flat_hybrid": {
+          "recall": 0.75,
+          "criticalRecall": 0.5,
+          "retrievedIds": [
+            "SIG-02",
+            "ENT-02",
+            "DEC-02",
+            "DEC-01"
+          ],
+          "tokens": 229,
+          "latencyMs": 1.51
+        },
+        "ontology_graphrag": {
+          "recall": 1,
+          "criticalRecall": 1,
+          "retrievedIds": [
+            "SIG-02",
+            "ENT-02",
+            "DEC-02",
+            "ISS-03",
+            "OUT-01"
+          ],
+          "tokens": 368,
+          "latencyMs": 1.62
+        }
+      }
+    },
+    {
+      "caseId": "eng-03",
+      "workspaceId": "eng-ax",
+      "category": "contradiction_audit",
+      "query": "Neo4j 인프라 비용 +45% 벤치마크가 반박하는 아키텍처 결정은?",
+      "results": {
+        "flat_bm25": {
+          "recall": 1,
+          "criticalRecall": 1,
+          "retrievedIds": [
+            "SIG-03",
+            "DEC-03",
+            "ENT-01",
+            "ENT-02"
+          ],
+          "tokens": 206,
+          "latencyMs": 1.01
+        },
+        "flat_vector": {
+          "recall": 1,
+          "criticalRecall": 1,
+          "retrievedIds": [
+            "DEC-03",
+            "SIG-03",
+            "ISS-03",
+            "DEC-01"
+          ],
+          "tokens": 246,
+          "latencyMs": 0.28
+        },
+        "flat_hybrid": {
+          "recall": 1,
+          "criticalRecall": 1,
+          "retrievedIds": [
+            "SIG-03",
+            "DEC-03",
+            "ENT-01",
+            "DEC-02"
+          ],
+          "tokens": 239,
+          "latencyMs": 2.57
+        },
+        "ontology_graphrag": {
+          "recall": 1,
+          "criticalRecall": 1,
+          "retrievedIds": [
+            "SIG-03",
+            "DEC-03"
+          ],
+          "tokens": 195,
+          "latencyMs": 1.94
+        }
+      }
+    },
+    {
+      "caseId": "eng-04",
+      "workspaceId": "eng-ax",
+      "category": "blocker_to_kpi",
+      "query": "OpenSearch 업그레이드 지연이 어떤 Dify 배포 이슈와 검색 SLA 목표에 영향을 주나?",
+      "results": {
+        "flat_bm25": {
+          "recall": 0.75,
+          "criticalRecall": 1,
+          "retrievedIds": [
+            "ISS-02",
+            "ISS-01",
+            "SIG-01",
+            "OUT-01"
+          ],
+          "tokens": 205,
+          "latencyMs": 1.13
+        },
+        "flat_vector": {
+          "recall": 0.5,
+          "criticalRecall": 0.5,
+          "retrievedIds": [
+            "OUT-01",
+            "SIG-01",
+            "ISS-01",
+            "SIG-03"
+          ],
+          "tokens": 254,
+          "latencyMs": 0.27
+        },
+        "flat_hybrid": {
+          "recall": 0.75,
+          "criticalRecall": 1,
+          "retrievedIds": [
+            "ISS-01",
+            "SIG-01",
+            "OUT-01",
+            "ISS-02"
+          ],
+          "tokens": 205,
+          "latencyMs": 1.78
+        },
+        "ontology_graphrag": {
+          "recall": 1,
+          "criticalRecall": 1,
+          "retrievedIds": [
+            "ISS-01",
+            "SIG-01",
+            "ISS-02",
+            "DEC-01",
+            "ENT-01",
+            "OUT-01"
+          ],
+          "tokens": 489,
+          "latencyMs": 3.03
+        }
+      }
+    },
+    {
+      "caseId": "eng-05",
+      "workspaceId": "eng-ax",
+      "category": "multi_hop_impact",
+      "query": "NiFi 수집 오류 분리 ADR이 타깃하는 인프라 컴포넌트와 목표 SLA는?",
+      "results": {
+        "flat_bm25": {
+          "recall": 0.5,
+          "criticalRecall": 0,
+          "retrievedIds": [
+            "DEC-02",
+            "ISS-03",
+            "SIG-02",
+            "DEC-03"
+          ],
+          "tokens": 226,
+          "latencyMs": 1.01
+        },
+        "flat_vector": {
+          "recall": 0.75,
+          "criticalRecall": 0.5,
+          "retrievedIds": [
+            "DEC-02",
+            "ISS-03",
+            "SIG-02",
+            "ENT-02"
+          ],
+          "tokens": 205,
+          "latencyMs": 0.27
+        },
+        "flat_hybrid": {
+          "recall": 0.5,
+          "criticalRecall": 0,
+          "retrievedIds": [
+            "DEC-02",
+            "ISS-03",
+            "SIG-02",
+            "DEC-03"
+          ],
+          "tokens": 226,
+          "latencyMs": 1.46
+        },
+        "ontology_graphrag": {
+          "recall": 1,
+          "criticalRecall": 1,
+          "retrievedIds": [
+            "DEC-02",
+            "ISS-03",
+            "OUT-01",
+            "SIG-02",
+            "ENT-02",
+            "DEC-01",
+            "ISS-02"
+          ],
+          "tokens": 552,
+          "latencyMs": 1.93
+        }
+      }
+    },
+    {
+      "caseId": "eng-06",
+      "workspaceId": "eng-ax",
+      "category": "multi_hop_impact",
+      "query": "Hybrid BM25+Vector 온톨로지 2단 검색 ADR의 근거 장애 리포트와 파생 이슈는?",
+      "results": {
+        "flat_bm25": {
+          "recall": 0.5,
+          "criticalRecall": 0,
+          "retrievedIds": [
+            "DEC-01",
+            "ISS-01",
+            "SIG-03",
+            "DEC-03"
+          ],
+          "tokens": 251,
+          "latencyMs": 1.12
+        },
+        "flat_vector": {
+          "recall": 0.5,
+          "criticalRecall": 0.5,
+          "retrievedIds": [
+            "DEC-01",
+            "SIG-01",
+            "OUT-01",
+            "ENT-01"
+          ],
+          "tokens": 219,
+          "latencyMs": 0.8
+        },
+        "flat_hybrid": {
+          "recall": 0.75,
+          "criticalRecall": 0.5,
+          "retrievedIds": [
+            "DEC-01",
+            "ISS-01",
+            "SIG-03",
+            "SIG-01"
+          ],
+          "tokens": 278,
+          "latencyMs": 2.09
+        },
+        "ontology_graphrag": {
+          "recall": 1,
+          "criticalRecall": 1,
+          "retrievedIds": [
+            "DEC-01",
+            "ISS-01",
+            "OUT-01",
+            "ISS-02",
+            "SIG-01",
+            "ENT-01",
+            "DEC-02"
+          ],
+          "tokens": 515,
+          "latencyMs": 2.26
+        }
+      }
+    }
+  ]
+}
