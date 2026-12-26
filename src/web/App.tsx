@@ -207,6 +207,7 @@ export const App: React.FC = () => {
   const [tick, setTick] = useState(0);
 
   // Workspace switcher & creation modal
+  const wsMenuRef = useRef<HTMLDivElement | null>(null);
   const [wsMenuOpen, setWsMenuOpen] = useState(false);
   const [newWsOpen, setNewWsOpen] = useState(false);
   const [newWsName, setNewWsName] = useState('');
@@ -317,6 +318,18 @@ export const App: React.FC = () => {
       cancelled = true;
     };
   }, []);
+
+  // Close workspace dropdown on any click outside (backdrop-blur traps position:fixed inside header)
+  useEffect(() => {
+    if (!wsMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (wsMenuRef.current && !wsMenuRef.current.contains(e.target as Node)) {
+        setWsMenuOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [wsMenuOpen]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -776,7 +789,7 @@ export const App: React.FC = () => {
           <div className={`mx-1 h-5 w-px ${isDark ? 'bg-white/10' : 'bg-[#E4E0D7]'}`} />
 
           {/* Notion/Linear-style Dynamic Workspace Dropdown */}
-          <div className="relative">
+          <div ref={wsMenuRef} className="relative">
             <button
               onClick={() => setWsMenuOpen((v) => !v)}
               className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
@@ -790,11 +803,9 @@ export const App: React.FC = () => {
             </button>
 
             {wsMenuOpen && (
-              <>
-                <div className="fixed inset-0 z-40" onClick={() => setWsMenuOpen(false)} />
-                <div
-                  className={`absolute left-0 z-50 mt-1.5 w-64 rounded-2xl border p-1.5 shadow-xl ${surfaceCard}`}
-                >
+              <div
+                className={`absolute left-0 z-50 mt-1.5 w-64 rounded-2xl border p-1.5 shadow-xl ${surfaceCard}`}
+              >
                 <div className={`px-2.5 py-1.5 text-[10px] font-semibold ${textMuted}`}>내 워크스페이스</div>
                 <div className="space-y-0.5">
                   {workspaces.map((w) => {
@@ -842,8 +853,7 @@ export const App: React.FC = () => {
                     <Plus className="h-3.5 w-3.5" /> 새 워크스페이스 추가
                   </button>
                 </div>
-                </div>
-              </>
+              </div>
             )}
           </div>
         </div>
