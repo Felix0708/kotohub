@@ -26,27 +26,27 @@ describe('GraphRAG 18-Case Eval Harness', () => {
   });
 });
 
-describe('Haru MCP Server (Stdio E2E)', () => {
+describe('KotoHub MCP Server (Stdio E2E)', () => {
   it('connects over stdio, runs diagnostics/impact/search, and enforces guarded write approval', async () => {
     const transport = new StdioClientTransport({
       command: 'npx',
       args: ['tsx', 'src/mcp/server.ts'],
       cwd: process.cwd(),
     });
-    const client = new Client({ name: 'haru-test-client', version: '1.0.0' });
+    const client = new Client({ name: 'kotohub-test-client', version: '1.0.0' });
     await client.connect(transport);
 
     try {
       const tools = await client.listTools();
       const names = tools.tools.map((t) => t.name);
-      expect(names).toContain('haru_search');
-      expect(names).toContain('haru_impact_analysis');
-      expect(names).toContain('haru_diagnostics');
-      expect(names).toContain('haru_propose_from_note');
-      expect(names).toContain('haru_commit_proposal');
+      expect(names).toContain('kotohub_search');
+      expect(names).toContain('kotohub_impact_analysis');
+      expect(names).toContain('kotohub_diagnostics');
+      expect(names).toContain('kotohub_propose_from_note');
+      expect(names).toContain('kotohub_commit_proposal');
 
       const diagRes = await client.callTool({
-        name: 'haru_diagnostics',
+        name: 'kotohub_diagnostics',
         arguments: { workspace_id: 'kr-jp-bd' },
       });
       const diagJson = JSON.parse((diagRes.content as { text: string }[])[0].text);
@@ -54,14 +54,14 @@ describe('Haru MCP Server (Stdio E2E)', () => {
       expect(diagJson.counts.blocked_high_priority).toBeGreaterThanOrEqual(1);
 
       const impactRes = await client.callTool({
-        name: 'haru_impact_analysis',
+        name: 'kotohub_impact_analysis',
         arguments: { workspace_id: 'kr-jp-bd', node_id: 'DEC-01', max_depth: 4 },
       });
       const impactJson = JSON.parse((impactRes.content as { text: string }[])[0].text);
       expect(impactJson.affectedOutcomes.map((o: { id: string }) => o.id)).toContain('OUT-01');
 
       const propRes = await client.callTool({
-        name: 'haru_propose_from_note',
+        name: 'kotohub_propose_from_note',
         arguments: {
           workspace_id: 'kr-jp-bd',
           title: 'MCP E2E 테스트 회의록',
@@ -71,7 +71,7 @@ describe('Haru MCP Server (Stdio E2E)', () => {
       const propText = (propRes.content as { text: string }[])[0].text;
 
       const blocked = await client.callTool({
-        name: 'haru_commit_proposal',
+        name: 'kotohub_commit_proposal',
         arguments: {
           workspace_id: 'kr-jp-bd',
           approved: false,
@@ -83,7 +83,7 @@ describe('Haru MCP Server (Stdio E2E)', () => {
       expect(blocked.isError).toBe(true);
 
       const committed = await client.callTool({
-        name: 'haru_commit_proposal',
+        name: 'kotohub_commit_proposal',
         arguments: {
           workspace_id: 'kr-jp-bd',
           approved: true,

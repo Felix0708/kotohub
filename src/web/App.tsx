@@ -270,8 +270,9 @@ export const App: React.FC = () => {
       const db = await KernoDB.open(saved);
       let wsList = db.listWorkspaceRecords();
       if (wsList.length === 0) {
-        // Start cleanly with 1 starter workspace; users can add blank or template workspaces on demand
-        seedWorkspace(db, 'default', 'po-pm', '내 워크스페이스');
+        // 1 interactive starter sample (for instant showcase) + 1 blank personal workspace (ready for real use)
+        seedWorkspace(db, 'starter-sample', 'po-pm', '시작 샘플 (AI 제품 기획)');
+        seedWorkspace(db, 'my-personal', 'blank', '내 워크스페이스');
         await saveSqliteBytes(db.exportBytes());
         wsList = db.listWorkspaceRecords();
       }
@@ -563,7 +564,7 @@ export const App: React.FC = () => {
     const bundled = files
       .map((f) => `<!-- FILE: ${f.filename} -->\n${f.content}`)
       .join('\n\n---\n\n');
-    triggerFileDownload(`haru-${workspaceId}-obsidian.md`, bundled, 'text/markdown;charset=utf-8');
+    triggerFileDownload(`kotohub-${workspaceId}-obsidian.md`, bundled, 'text/markdown;charset=utf-8');
     showToast(`옵시디언 마크다운 ${files.length}개를 저장했어요`);
   };
 
@@ -571,11 +572,42 @@ export const App: React.FC = () => {
     const db = dbRef.current;
     if (!db) return;
     triggerFileDownload(
-      `haru-${workspaceId}.sqlite`,
+      `kotohub-${workspaceId}.sqlite`,
       db.exportBytes() as unknown as BlobPart,
       'application/x-sqlite3',
     );
     showToast('SQLite 데이터베이스 백업을 저장했어요');
+  };
+
+  const handleImportSqliteFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const buf = new Uint8Array(await file.arrayBuffer());
+      const restored = await KernoDB.open(buf);
+      const wsRecords = restored.listWorkspaceRecords();
+      if (wsRecords.length === 0) {
+        const ids = restored.listWorkspaces();
+        if (ids.length === 0) {
+          seedWorkspace(restored, 'my-personal', 'blank', '내 워크스페이스');
+        } else {
+          ids.forEach((id) => restored.upsertWorkspaceRecord(id, id, 'blank'));
+        }
+      }
+      dbRef.current?.close();
+      dbRef.current = restored;
+      const nextWs = restored.listWorkspaceRecords()[0]?.id || 'my-personal';
+      setWorkspaceId(nextWs);
+      setImpactReport(null);
+      setComparison(null);
+      const wsNodes = restored.listNodes(nextWs);
+      setSelectedId(wsNodes[0]?.id ?? null);
+      await persistAndRefresh();
+      showToast(`SQLite 백업(${file.name})을 복원했어요`);
+    } catch (err) {
+      showToast(`SQLite 복원 실패: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    e.target.value = '';
   };
 
   const handleImportMarkdownFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -695,7 +727,7 @@ export const App: React.FC = () => {
     return (
       <div className="flex h-screen items-center justify-center bg-[#F8F7F4] text-sm text-stone-500">
         <Loader2 className="mr-2 h-4 w-4 animate-spin text-indigo-500" />
-        Haru 워크스페이스를 준비하고 있어요...
+        KotoHub 워크스페이스를 준비하고 있어요...
       </div>
     );
   }
@@ -735,8 +767,8 @@ export const App: React.FC = () => {
             </div>
             <div>
               <div className="flex items-baseline gap-1.5">
-                <span className="text-[15px] font-bold tracking-tight">Haru</span>
-                <span className={`text-[11px] font-medium ${textMuted}`}>하루</span>
+                <span className="text-[15px] font-bold tracking-tight">KotoHub</span>
+                <span className={`text-[11px] font-medium ${textMuted}`}>言事</span>
               </div>
             </div>
           </button>
@@ -972,10 +1004,19 @@ export const App: React.FC = () => {
                   className={`rounded-lg border p-1 transition ${
                     isDark ? 'border-white/10 hover:bg-white/5' : 'border-[#E4E0D7] hover:bg-stone-100'
                   }`}
-                  title="SQLite DB 백업"
+                  title="SQLite DB 백업 저장 (.sqlite)"
                 >
                   <Database className="h-3 w-3" />
                 </button>
+                <label
+                  className={`cursor-pointer rounded-lg border px-1.5 py-1 text-[10px] font-medium transition ${
+                    isDark ? 'border-white/10 hover:bg-white/5' : 'border-[#E4E0D7] hover:bg-stone-100'
+                  }`}
+                  title="SQLite DB 백업 불러오기 (.sqlite)"
+                >
+                  복원
+                  <input type="file" accept=".sqlite,.db" className="hidden" onChange={handleImportSqliteFile} />
+                </label>
                 <button
                   onClick={handleResetPreset}
                   className={`rounded-lg border p-1 transition ${
@@ -2081,7 +2122,7 @@ export const App: React.FC = () => {
                       >
                         <div className="flex items-center justify-between">
                           <span className="text-xs font-bold text-indigo-700 dark:text-indigo-200">
-                            ✨ Haru 연결 지도(온톨로지)까지 읽었을 때
+                            ✨ KotoHub 연결 지도(온톨로지)까지 읽었을 때
                           </span>
                           <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
                             +{comparison.newlySurfacedIds.length}개 연쇄 근거 추가 발견
@@ -2143,7 +2184,7 @@ export const App: React.FC = () => {
                         엔지니어링 검증: 18개 멀티홉 질문 정확도 벤치마크
                       </h3>
                       <p className={`mt-0.5 text-xs ${textMuted}`}>
-                        일반 검색(BM25/Vector/Hybrid) 대비 Haru 온톨로지 검색의 정량 성능 비교표
+                        일반 검색(BM25/Vector/Hybrid) 대비 KotoHub 온톨로지 검색의 정량 성능 비교표
                       </p>
                     </div>
                     {showBenchDetails ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}

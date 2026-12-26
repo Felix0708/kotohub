@@ -1,8 +1,7 @@
-# Haru (하루 · 春) — 메모에서 결정, 할 일, 목표까지 잇는 온톨로지 워크스페이스
+# KotoHub (코토허브 · 言事 Hub)
 
-**Obsidian(메모·회의록) + Linear(할 일 보드) + SQLite-WASM Operational Ontology + 로컬 AI (`Ollama · agy · codex · claude`)**를 하나로 결합한 Local-First 의사결정 워크스페이스입니다.
-
-일반 메모앱과 할 일 보드가 끊겨 생기는 문제—**"이 일을 왜 하는가(근거 누락)", "결정 하나가 바뀌면 어떤 일과 목표가 영향받는가(영향도 불투명)"**—를 부드러운 UX와 **SQLite 3.55 WASM Property Graph (`WITH RECURSIVE` CTE + FTS5 + Append-Only Event Log)**로 해결합니다.
+**문서(言 · Obsidian)와 실행(事 · Linear)이 하나의 온톨로지로 모이는 Local-First 워크스페이스**입니다.  
+**SQLite 3.55 WASM Property Graph (`WITH RECURSIVE` CTE + FTS5 + Append-Only Event Log)**, **로컬 AI 브리지 (`Ollama · agy · codex · claude`)**, **MCP Stdio 서버**, **18케이스 멀티홉 GraphRAG 정량 벤치마크**를 단일 TypeScript/SQLite 코어 위에 통합했습니다.
 
 ---
 
@@ -11,18 +10,18 @@
 ```text
 Browser (0ms Local-First · 라이트/다크 모드 · GitHub Pages 정적 배포 가능)
   ├─ React + Tailwind (홈 · 메모 · 할 일 보드 · 연결 지도 · AI 비서)
-  ├─ IndexedDB Binary Persistence (sqlite3_js_db_export / sqlite3_deserialize)
+  ├─ 동적 워크스페이스 (시작 샘플 + 내 빈 공간 + 온디맨드 템플릿 추가)
+  ├─ IndexedDB 자동 저장 + .sqlite 백업/복원 + Obsidian .md 내보내기/가져오기
   └─ Core Engine (src/core/db.ts — 순수 TypeScript + 공식 @sqlite.org/sqlite-wasm 3.55)
-       ├─ Property Graph Tables: nodes · edges · events (Append-only Audit Log)
+       ├─ Property Graph Tables: workspaces · nodes · edges · events (Append-only Audit Log)
        ├─ SQL WITH RECURSIVE CTE: "이게 바뀌면?" 영향도 분석 · 계보 추적 · 순환 의존성 감지
-       ├─ Search & Retrieval: SQLite FTS5(BM25) + Dense Vector + Hybrid RRF + Ontology GraphRAG
-       └─ Obsidian 호환: [[relation:ID]] 위키링크 자동 연결 · .md / .sqlite 백업·복원
+       └─ Search & Retrieval: SQLite FTS5(BM25) + Dense Vector + Hybrid RRF + Ontology GraphRAG
 
 Local AI Bridge & Agent Layer (npm run dev 시 자동 활성화)
   ├─ Local AI Bridge (src/server/ai_bridge.ts): Ollama · agy · codex · claude CLI 원클릭 선택
   │    ├─ 회의록 원문 → 메모/결정/할 일/목표 구조화 초안 생성 (HITL 승인 후 반영)
   │    └─ 일반 검색 vs 온톨로지 GraphRAG 실제 LLM 답변 나란히 비교
-  ├─ MCP Stdio Server (src/mcp/server.ts): haru_search · haru_impact_analysis · haru_diagnostics · HITL guarded commit
+  ├─ MCP Stdio Server (src/mcp/server.ts): kotohub_search · kotohub_impact_analysis · kotohub_diagnostics · HITL guarded commit
   └─ 18-Case Multi-Hop Eval Harness (src/eval/run_eval.ts — benchmarks/latest_report.md)
 ```
 
@@ -59,6 +58,6 @@ npm run eval
 # 5. 프로덕션 정적 빌드
 npm run build
 
-# 6. MCP 서버 실행 (stdio)
-HARU_DB_PATH=./haru.sqlite npm run mcp
+# 6. MCP 서버 실행 (stdio — 웹에서 백업한 .sqlite 파일과 그대로 공유 가능)
+KOTOHUB_DB_PATH=./kotohub.sqlite npm run mcp
 ```

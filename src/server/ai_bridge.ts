@@ -103,7 +103,7 @@ function runCliProcess(
   timeoutMs = 90_000,
 ): Promise<string> {
   return new Promise((resolve, reject) => {
-    const workdir = mkdtempSync(join(tmpdir(), 'haru-ai-'));
+    const workdir = mkdtempSync(join(tmpdir(), 'kotohub-ai-'));
     const child = spawn(binary, args, { cwd: workdir, env, stdio: ['pipe', 'pipe', 'pipe'] });
 
     let stdout = '';
@@ -282,7 +282,7 @@ export async function extractProposalWithLocalAI(params: {
     .map((n) => `- ${n.id} (${n.type}): ${n.title}`)
     .join('\n');
 
-  const prompt = `You are Haru's ontology organizer. Read the user's raw meeting note/memo and structure it into a clean JSON ontology proposal.
+  const prompt = `You are KotoHub's ontology organizer. Read the user's raw meeting note/memo and structure it into a clean JSON ontology proposal.
 Return ONLY valid JSON with no extra prose.
 
 Existing nodes in this workspace (link to them by ID if relevant):
@@ -378,7 +378,7 @@ export async function askCompareWithLocalAI(params: {
   graphLatencyMs: number;
 }> {
   const mkPrompt = (ctx: string) =>
-    `당신은 사용자의 개인/팀 워크스페이스(Haru) AI 비서입니다.
+    `당신은 사용자의 개인/팀 워크스페이스(KotoHub) AI 비서입니다.
 아래에 제공된 컨텍스트만 근거로 사용하여 질문에 한국어로 핵심만 3~4문장으로 답하세요.
 반드시 근거 ID(예: SIG-01, DEC-01, ISS-02, OUT-01)를 괄호로 표기하고, 컨텍스트에 없는 내용은 추측하지 말고 "제공된 자료에서 확인 불가"라고 명시하세요.
 
@@ -468,9 +468,9 @@ function attachBridgeMiddleware(middlewares: {
   });
 }
 
-export function haruAiBridgePlugin(): Plugin {
+export function kotoHubAiBridgePlugin(): Plugin {
   return {
-    name: 'haru-local-ai-bridge',
+    name: 'kotohub-local-ai-bridge',
     configureServer(server) {
       attachBridgeMiddleware(server.middlewares);
     },

@@ -6,7 +6,7 @@ import { KernoDB } from '../core/db.js';
 import { seedAllPresets } from '../core/presets.js';
 import type { ExtractionProposal } from '../core/types.js';
 
-const dbPath = process.env.HARU_DB_PATH || '';
+const dbPath = process.env.KOTOHUB_DB_PATH || '';
 
 async function initDb(): Promise<KernoDB> {
   const initialBytes = dbPath && existsSync(dbPath) ? new Uint8Array(readFileSync(dbPath)) : undefined;
@@ -26,15 +26,15 @@ async function main() {
   const db = await initDb();
 
   const server = new McpServer({
-    name: 'haru-ontology-mcp',
+    name: 'kotohub-ontology-mcp',
     version: '1.0.0',
   });
 
   server.registerTool(
-    'haru_search',
+    'kotohub_search',
     {
       description:
-        'Run Haru Ontology GraphRAG search (Hybrid BM25+Vector seeds + SQL WITH RECURSIVE multi-hop expansion) and compare with Flat Hybrid search.',
+        'Run KotoHub Ontology GraphRAG search (Hybrid BM25+Vector seeds + SQL WITH RECURSIVE multi-hop expansion) and compare with Flat Hybrid search.',
       inputSchema: {
         workspace_id: z.string().default('po-pm'),
         query: z.string().min(1),
@@ -70,7 +70,7 @@ async function main() {
   );
 
   server.registerTool(
-    'haru_impact_analysis',
+    'kotohub_impact_analysis',
     {
       description:
         'Run SQL WITH RECURSIVE multi-hop What-If Impact Analysis from a Signal, Decision, or Issue node.',
@@ -116,7 +116,7 @@ async function main() {
   );
 
   server.registerTool(
-    'haru_diagnostics',
+    'kotohub_diagnostics',
     {
       description:
         'Run Decision Hygiene Diagnostics (ungrounded issues, unlinked outcomes, contradicted decisions, blocked urgent issues, recursive dependency cycles).',
@@ -133,7 +133,7 @@ async function main() {
   );
 
   server.registerTool(
-    'haru_propose_from_note',
+    'kotohub_propose_from_note',
     {
       description:
         'Read-only extraction: parse a raw meeting note into a structured Signal/Decision/Issue/Outcome proposal without mutating the database.',
@@ -152,7 +152,7 @@ async function main() {
   );
 
   server.registerTool(
-    'haru_commit_proposal',
+    'kotohub_commit_proposal',
     {
       description:
         'Guarded write: commit an extracted ontology proposal into SQLite with mandatory human approval flag and audit reason.',

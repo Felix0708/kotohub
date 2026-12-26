@@ -12,7 +12,7 @@ async function main() {
   db.close();
 
   const mdLines = [
-    `# Haru Retrieval Benchmark Report`,
+    `# KotoHub Retrieval Benchmark Report`,
     ``,
     `- Generated: \`${report.generatedAt}\``,
     `- Engine: \`SQLite ${report.sqliteVersion} WASM (FTS5 + Dense Vector + WITH RECURSIVE CTE)\``,

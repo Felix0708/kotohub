@@ -1,9 +1,9 @@
 {
-  "name": "haru",
+  "name": "kotohub",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Haru (하루·春) — Decision-centric workspace uniting Obsidian notes, Linear tasks, SQLite-WASM Ontology, local AI (Ollama/agy/codex/claude), and MCP.",
+  "description": "KotoHub (코토허브 · 言事 Hub) — Decision-centric workspace uniting Obsidian notes (言), Linear tasks (事), SQLite-WASM Ontology, local AI (Ollama/agy/codex/claude), and MCP.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
