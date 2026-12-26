@@ -1,10 +1,16 @@
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { Plugin } from 'vite';
 import type { ExtractionProposal, NodeType, Priority, RelationType } from '../core/types.js';
+
+export function resolveLocalDbPath(): string {
+  return process.env.KOTOHUB_DB_PATH?.trim() || join(homedir(), 'KotoHub', 'kotohub.sqlite');
+}
+
+const SQLITE_HEADER = Buffer.from('SQLite format 3\0', 'ascii');
 
 export type LocalAIEngine = 'ollama' | 'agy' | 'codex' | 'claude';
 
@@ -42,7 +48,12 @@ function findBinary(name: string, env: NodeJS.ProcessEnv): string | null {
   return null;
 }
 
-export async function getLocalAIStatus(): Promise<{ bridge: true; providers: ProviderStatus[] }> {
+export async function getLocalAIStatus(): Promise<{
+  bridge: true;
+  dbPath: string;
+  dbExists: boolean;
+  providers: ProviderStatus[];
+}> {
   const env = buildCliEnv();
   const providers: ProviderStatus[] = [];
 
@@ -92,7 +103,8 @@ export async function getLocalAIStatus(): Promise<{ bridge: true; providers: Pro
     });
   }
 
-  return { bridge: true, providers };
+  const dbPath = resolveLocalDbPath();
+  return { bridge: true, dbPath, dbExists: existsSync(dbPath), providers };
 }
 
 function runCliProcess(
@@ -403,12 +415,16 @@ ${ctx}`;
   };
 }
 
-async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+async function readRawBody(req: IncomingMessage): Promise<Buffer> {
   const chunks: Buffer[] = [];
   for await (const chunk of req) {
     chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
   }
-  const raw = Buffer.concat(chunks).toString('utf-8');
+  return Buffer.concat(chunks);
+}
+
+async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+  const raw = (await readRawBody(req)).toString('utf-8');
   return raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
 }
 
@@ -423,13 +439,41 @@ function attachBridgeMiddleware(middlewares: {
 }) {
   middlewares.use((req, res, next) => {
     const url = req.url || '';
-    if (!url.startsWith('/api/ai/')) {
+    if (!url.startsWith('/api/ai/') && url !== '/api/db') {
       next();
       return;
     }
 
     (async () => {
       try {
+        if (url === '/api/db' && req.method === 'GET') {
+          const dbPath = resolveLocalDbPath();
+          if (!existsSync(dbPath)) {
+            res.statusCode = 204;
+            res.end();
+            return;
+          }
+          const bytes = readFileSync(dbPath);
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/octet-stream');
+          res.setHeader('Cache-Control', 'no-store');
+          res.end(bytes);
+          return;
+        }
+        if (url === '/api/db' && req.method === 'PUT') {
+          const buf = await readRawBody(req);
+          if (buf.byteLength < 100 || !buf.subarray(0, 16).equals(SQLITE_HEADER)) {
+            sendJson(res, 400, { error: 'Invalid SQLite database payload' });
+            return;
+          }
+          const dbPath = resolveLocalDbPath();
+          mkdirSync(dirname(dbPath), { recursive: true });
+          const tmpPath = `${dbPath}.tmp-${process.pid}-${Date.now()}`;
+          writeFileSync(tmpPath, buf);
+          renameSync(tmpPath, dbPath);
+          sendJson(res, 200, { ok: true, dbPath, bytes: buf.byteLength });
+          return;
+        }
         if (url === '/api/ai/status' && req.method === 'GET') {
           sendJson(res, 200, await getLocalAIStatus());
           return;

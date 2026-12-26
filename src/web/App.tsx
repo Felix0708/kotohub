@@ -10,17 +10,21 @@ import {
   Cpu,
   Database,
   Download,
+  Eye,
   FileText,
   GitBranch,
+  HardDrive,
   Home,
   Link2,
   Loader2,
   Moon,
+  Pencil,
   Plus,
   RotateCcw,
   Search,
   Sparkles,
   Sun,
+  Tag,
   Trash2,
   Upload,
   X,
@@ -44,8 +48,15 @@ import type {
   WorkspaceRecord,
 } from '../core/types.js';
 import { EVAL_CASES, runBenchmarkSuite, type BenchmarkReport } from '../eval/benchmark.js';
+import { MarkdownPreview } from './MarkdownPreview.js';
 import { OntologyGraph } from './OntologyGraph.js';
-import { loadSavedSqliteBytes, saveSqliteBytes, triggerFileDownload } from './storage.js';
+import {
+  loadDiskSqliteBytes,
+  loadSavedSqliteBytes,
+  saveDiskSqliteBytes,
+  saveSqliteBytes,
+  triggerFileDownload,
+} from './storage.js';
 
 type ActiveTab = 'home' | 'notes' | 'tasks' | 'map' | 'ai';
 type AIEngineChoice = 'offline' | 'ollama' | 'agy' | 'codex' | 'claude';
@@ -199,33 +210,72 @@ const SAMPLE_MEETING_NOTES: Record<WorkspacePresetId, { title: string; body: str
 
 export const App: React.FC = () => {
   const dbRef = useRef<KernoDB | null>(null);
+  const bridgeRef = useRef(false);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const noteTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+
   const [ready, setReady] = useState(false);
   const [sqliteVersion, setSqliteVersion] = useState('');
-  const [isDark, setIsDark] = useState(false);
-  const [workspaceId, setWorkspaceId] = useState<string>('default');
+  const [isDark, setIsDark] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('kotohub_theme') === 'dark';
+    } catch {
+      return false;
+    }
+  });
+  const [workspaceId, setWorkspaceId] = useState<string>('my-personal');
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [tick, setTick] = useState(0);
+  const [syncState, setSyncState] = useState<'idle' | 'saving' | 'saved'>('saved');
 
-  // Workspace switcher & creation modal
+  // Workspace switcher & creation/rename
   const wsMenuRef = useRef<HTMLDivElement | null>(null);
   const [wsMenuOpen, setWsMenuOpen] = useState(false);
   const [newWsOpen, setNewWsOpen] = useState(false);
   const [newWsName, setNewWsName] = useState('');
   const [newWsTemplate, setNewWsTemplate] = useState<WorkspacePresetId>('blank');
+  const [renamingWsId, setRenamingWsId] = useState<string | null>(null);
+  const [renameWsDraft, setRenameWsDraft] = useState('');
 
   // Selection & View Controls
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [noteTypeFilter, setNoteTypeFilter] = useState<NodeType | 'all'>('all');
+  const [noteMode, setNoteMode] = useState<'edit' | 'preview'>('edit');
+  const [tagDraft, setTagDraft] = useState('');
+  const [wikiSuggest, setWikiSuggest] = useState<{ start: number; end: number; query: string } | null>(null);
   const [taskViewMode, setTaskViewMode] = useState<'board' | 'list'>('board');
+  const [draggedIssueId, setDraggedIssueId] = useState<string | null>(null);
+  const [dragOverCol, setDragOverCol] = useState<string | null>(null);
   const [impactReport, setImpactReport] = useState<ImpactReport | null>(null);
   const [showTechDetails, setShowTechDetails] = useState(false);
   const [showBenchDetails, setShowBenchDetails] = useState(false);
+  const [hideGuide, setHideGuide] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('kotohub_hide_guide') === '1';
+    } catch {
+      return false;
+    }
+  });
 
   // Local AI Bridge State (Ollama / agy / codex / claude)
   const [bridgeAvailable, setBridgeAvailable] = useState(false);
+  const [localDbPath, setLocalDbPath] = useState<string>('');
   const [localProviders, setLocalProviders] = useState<LocalProviderInfo[]>([]);
-  const [aiEngine, setAiEngine] = useState<AIEngineChoice>('offline');
-  const [ollamaModel, setOllamaModel] = useState('qwen2.5:7b');
+  const [aiEngine, setAiEngine] = useState<AIEngineChoice>(() => {
+    try {
+      const saved = localStorage.getItem('kotohub_ai_engine') as AIEngineChoice | null;
+      return saved && ['offline', 'ollama', 'agy', 'codex', 'claude'].includes(saved) ? saved : 'offline';
+    } catch {
+      return 'offline';
+    }
+  });
+  const [ollamaModel, setOllamaModel] = useState<string>(() => {
+    try {
+      return localStorage.getItem('kotohub_ollama_model') || 'qwen2.5:7b';
+    } catch {
+      return 'qwen2.5:7b';
+    }
+  });
 
   // AI Ask & Eval State
   const [askQuery, setAskQuery] = useState('');
@@ -256,32 +306,149 @@ export const App: React.FC = () => {
     setTimeout(() => setToast((curr) => (curr === msg ? null : curr)), 2800);
   }, []);
 
-  const persistAndRefresh = useCallback(async () => {
+  const flushPersist = useCallback(async () => {
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
     const db = dbRef.current;
     if (!db) return;
-    setTick((t) => t + 1);
-    await saveSqliteBytes(db.exportBytes());
+    setSyncState('saving');
+    const bytes = db.exportBytes();
+    await saveSqliteBytes(bytes);
+    if (bridgeRef.current) {
+      await saveDiskSqliteBytes(bytes);
+    }
+    setSyncState('saved');
   }, []);
 
-  // Initialize SQLite 3.55 WASM + IndexedDB
+  const persistAndRefresh = useCallback(
+    async (immediate = true) => {
+      setTick((t) => t + 1);
+      if (immediate) {
+        await flushPersist();
+        return;
+      }
+      setSyncState('saving');
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = setTimeout(() => {
+        void flushPersist();
+      }, 300);
+    },
+    [flushPersist],
+  );
+
+  // Remember user UI/AI preferences in localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem('kotohub_theme', isDark ? 'dark' : 'light');
+    } catch {
+      /* ignore */
+    }
+  }, [isDark]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('kotohub_ai_engine', aiEngine);
+    } catch {
+      /* ignore */
+    }
+  }, [aiEngine]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('kotohub_ollama_model', ollamaModel);
+    } catch {
+      /* ignore */
+    }
+  }, [ollamaModel]);
+
+  useEffect(() => {
+    const onBeforeUnload = () => {
+      if (saveTimerRef.current) {
+        void flushPersist();
+      }
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [flushPersist]);
+
+  // Initialize Local AI Bridge + SQLite 3.55 WASM (Disk file on local vs IndexedDB + Demo on GitHub Pages)
   useEffect(() => {
     let mounted = true;
     (async () => {
-      const saved = await loadSavedSqliteBytes();
-      const db = await KernoDB.open(saved);
+      let hasBridge = false;
+      let providers: LocalProviderInfo[] = [];
+      let diskPath = '';
+
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 1500);
+        const res = await fetch('/api/ai/status', { signal: ctrl.signal });
+        clearTimeout(timer);
+        if (res.ok) {
+          const data = (await res.json()) as {
+            bridge?: boolean;
+            dbPath?: string;
+            providers?: LocalProviderInfo[];
+          };
+          if (data.bridge) {
+            hasBridge = true;
+            providers = data.providers || [];
+            diskPath = data.dbPath || '';
+          }
+        }
+      } catch {
+        // Static deployment (e.g. GitHub Pages): run cleanly in web demo mode
+      }
+
+      bridgeRef.current = hasBridge;
+      let initialBytes: Uint8Array | undefined;
+      if (hasBridge) {
+        initialBytes = await loadDiskSqliteBytes();
+      } else {
+        initialBytes = await loadSavedSqliteBytes();
+      }
+
+      const db = await KernoDB.open(initialBytes);
       let wsList = db.listWorkspaceRecords();
       if (wsList.length === 0) {
-        // 1 interactive starter sample (for instant showcase) + 1 blank personal workspace (ready for real use)
-        seedWorkspace(db, 'starter-sample', 'po-pm', '시작 샘플 (AI 제품 기획)');
-        seedWorkspace(db, 'my-personal', 'blank', '내 워크스페이스');
-        await saveSqliteBytes(db.exportBytes());
+        if (hasBridge) {
+          // Local personal use: start clean with 1 empty personal workspace (no sample clutter)
+          seedWorkspace(db, 'my-personal', 'blank', '내 워크스페이스');
+        } else {
+          // Public web demo (GitHub Pages): show starter sample first for instant recruiter walkthrough
+          seedWorkspace(db, 'starter-sample', 'po-pm', '시작 샘플 (AI 제품 기획)');
+          seedWorkspace(db, 'my-personal', 'blank', '내 워크스페이스');
+        }
+        const bytes = db.exportBytes();
+        await saveSqliteBytes(bytes);
+        if (hasBridge) await saveDiskSqliteBytes(bytes);
         wsList = db.listWorkspaceRecords();
       }
+
       if (!mounted) {
         db.close();
         return;
       }
+
       dbRef.current = db;
+      setBridgeAvailable(hasBridge);
+      setLocalDbPath(diskPath);
+      setLocalProviders(providers);
+
+      const ollama = providers.find((p) => p.id === 'ollama');
+      if (ollama?.models && ollama.models.length > 0) {
+        setOllamaModel((prev) => (ollama.models!.includes(prev) ? prev : ollama.models![0]));
+      }
+      // If saved AI engine is not available in current environment, fall back cleanly to offline
+      setAiEngine((prev) => {
+        if (prev === 'offline') return 'offline';
+        if (!hasBridge) return 'offline';
+        const match = providers.find((p) => p.id === prev);
+        return match?.available ? prev : 'offline';
+      });
+
       setSqliteVersion(db.sqliteVersion);
       const firstWs = wsList[0].id;
       setWorkspaceId(firstWs);
@@ -291,31 +458,6 @@ export const App: React.FC = () => {
     })();
     return () => {
       mounted = false;
-    };
-  }, []);
-
-  // Detect Local AI Bridge (Ollama / agy / codex / claude)
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch('/api/ai/status');
-        if (!res.ok) return;
-        const data = (await res.json()) as { bridge?: boolean; providers?: LocalProviderInfo[] };
-        if (cancelled || !data.bridge) return;
-        setBridgeAvailable(true);
-        const list = data.providers || [];
-        setLocalProviders(list);
-        const ollama = list.find((p) => p.id === 'ollama');
-        if (ollama?.models && ollama.models.length > 0) {
-          setOllamaModel(ollama.models[0]);
-        }
-      } catch {
-        // Static deployment without local AI bridge: stay cleanly in offline mode
-      }
-    })();
-    return () => {
-      cancelled = true;
     };
   }, []);
 
@@ -427,12 +569,31 @@ export const App: React.FC = () => {
     showToast(`'${label}' 워크스페이스를 만들었어요`);
   };
 
+  const handleRenameWorkspace = async (targetId: string) => {
+    const db = dbRef.current;
+    const trimmed = renameWsDraft.trim();
+    if (!db || !trimmed) {
+      setRenamingWsId(null);
+      return;
+    }
+    const existing = workspaces.find((w) => w.id === targetId);
+    db.upsertWorkspaceRecord(targetId, trimmed, existing?.templateId ?? 'blank');
+    setRenamingWsId(null);
+    setRenameWsDraft('');
+    await persistAndRefresh(true);
+    showToast(`이름을 '${trimmed}'(으)로 바꿨어요`);
+  };
+
   const handleDeleteWorkspace = async (targetId: string) => {
     const db = dbRef.current;
     if (!db || workspaces.length <= 1) return;
+    const target = workspaces.find((w) => w.id === targetId);
+    if (!window.confirm(`'${target?.name || targetId}' 워크스페이스와 안의 모든 메모·할 일을 삭제할까요?`)) {
+      return;
+    }
     db.deleteWorkspace(targetId);
     const remaining = db.listWorkspaceRecords();
-    await persistAndRefresh();
+    await persistAndRefresh(true);
     if (workspaceId === targetId && remaining[0]) {
       handleSwitchWorkspace(remaining[0].id);
     }
@@ -494,6 +655,7 @@ export const App: React.FC = () => {
     id: string,
     patch: Partial<Pick<OntologyNode, 'title' | 'body' | 'status' | 'priority' | 'confidence' | 'tags'>>,
     reason = '내용 수정',
+    immediate = true,
   ) => {
     const db = dbRef.current;
     const curr = nodesMap.get(id);
@@ -514,17 +676,82 @@ export const App: React.FC = () => {
     if (impactReport && impactReport.root.id === id) {
       setImpactReport(db.analyzeImpact(workspaceId, id, 4));
     }
-    await persistAndRefresh();
+    await persistAndRefresh(immediate);
   };
 
   const handleDeleteNode = async (id: string) => {
     const db = dbRef.current;
-    if (!db) return;
+    const curr = nodesMap.get(id);
+    if (!db || !curr) return;
+    if (!window.confirm(`'${curr.title}' (${curr.id}) 항목을 삭제할까요?`)) return;
     db.deleteNode(workspaceId, id, 'user', '사용자 삭제');
     if (selectedId === id) setSelectedId(null);
     if (impactReport?.root.id === id) setImpactReport(null);
-    await persistAndRefresh();
+    await persistAndRefresh(true);
     showToast(`${id} 항목을 삭제했어요`);
+  };
+
+  const handleAddTag = (node: OntologyNode, rawTag: string) => {
+    const cleaned = rawTag.trim().replace(/^#/, '');
+    if (!cleaned) return;
+    if (node.tags.includes(cleaned)) {
+      setTagDraft('');
+      return;
+    }
+    setTagDraft('');
+    void handleUpdateNode(node.id, { tags: [...node.tags, cleaned] }, `태그 #${cleaned} 추가`, true);
+  };
+
+  const handleRemoveTag = (node: OntologyNode, tag: string) => {
+    void handleUpdateNode(
+      node.id,
+      { tags: node.tags.filter((t) => t !== tag) },
+      `태그 #${tag} 제거`,
+      true,
+    );
+  };
+
+  const handleBodyChange = (node: OntologyNode, nextBody: string, cursorPos: number | null) => {
+    void handleUpdateNode(node.id, { body: nextBody }, '본문 수정', false);
+    if (cursorPos === null) {
+      setWikiSuggest(null);
+      return;
+    }
+    const before = nextBody.slice(0, cursorPos);
+    const match = before.match(/\[\[([^\[\]\n]*)$/);
+    if (match) {
+      setWikiSuggest({ start: cursorPos - match[0].length, end: cursorPos, query: match[1] });
+    } else {
+      setWikiSuggest(null);
+    }
+  };
+
+  const handleInsertWikiSuggestion = (node: OntologyNode, targetId: string) => {
+    if (!wikiSuggest) return;
+    const colonIdx = wikiSuggest.query.indexOf(':');
+    const relPrefix = colonIdx > 0 ? `${wikiSuggest.query.slice(0, colonIdx).trim()}:` : '';
+    const insertion = `[[${relPrefix}${targetId}]]`;
+    const nextBody = `${node.body.slice(0, wikiSuggest.start)}${insertion}${node.body.slice(wikiSuggest.end)}`;
+    setWikiSuggest(null);
+    void handleUpdateNode(node.id, { body: nextBody }, `[[${targetId}]] 링크 삽입`, true);
+    requestAnimationFrame(() => {
+      const el = noteTextareaRef.current;
+      if (el) {
+        const pos = wikiSuggest.start + insertion.length;
+        el.focus();
+        el.setSelectionRange(pos, pos);
+      }
+    });
+  };
+
+  const handleToggleCheckboxInBody = (node: OntologyNode, lineIndex: number) => {
+    const lines = node.body.split(/\r?\n/);
+    const line = lines[lineIndex];
+    if (line === undefined) return;
+    lines[lineIndex] = line.replace(/^(\s*[-*]\s+\[)([ xX])(\])/, (_, pre, mark, post) => {
+      return `${pre}${mark.toLowerCase() === 'x' ? ' ' : 'x'}${post}`;
+    });
+    void handleUpdateNode(node.id, { body: lines.join('\n') }, '체크박스 토글', true);
   };
 
   const handleAddEdge = async () => {
@@ -559,14 +786,17 @@ export const App: React.FC = () => {
 
   const handleResetPreset = async () => {
     const db = dbRef.current;
-    if (!db) return;
+    if (!db || currentTemplateId === 'blank') return;
+    if (!window.confirm(`'${currentWorkspace?.name || '워크스페이스'}'를 처음 샘플 상태로 되돌릴까요?`)) {
+      return;
+    }
     seedWorkspace(db, workspaceId, currentTemplateId, currentWorkspace?.name || '내 워크스페이스');
     setImpactReport(null);
     setComparison(null);
     setLiveAsk(null);
     const wsNodes = db.listNodes(workspaceId);
     setSelectedId(wsNodes.find((n) => n.type === 'decision')?.id ?? wsNodes[0]?.id ?? null);
-    await persistAndRefresh();
+    await persistAndRefresh(true);
     showToast(`'${currentWorkspace?.name || '워크스페이스'}'를 초기화했어요`);
   };
 
@@ -810,10 +1040,11 @@ export const App: React.FC = () => {
                 <div className="space-y-0.5">
                   {workspaces.map((w) => {
                     const active = w.id === workspaceId;
+                    const isRenaming = renamingWsId === w.id;
                     return (
                       <div
                         key={w.id}
-                        className={`flex items-center justify-between rounded-xl px-2.5 py-1.5 text-xs ${
+                        className={`flex items-center justify-between gap-1 rounded-xl px-2.5 py-1.5 text-xs ${
                           active
                             ? isDark
                               ? 'bg-indigo-500/20 font-semibold text-indigo-200'
@@ -821,20 +1052,47 @@ export const App: React.FC = () => {
                             : 'hover:bg-black/5 dark:hover:bg-white/5'
                         }`}
                       >
-                        <button
-                          onClick={() => handleSwitchWorkspace(w.id)}
-                          className="flex-1 truncate text-left"
-                        >
-                          {w.name}
-                        </button>
-                        {workspaces.length > 1 && (
-                          <button
-                            onClick={() => handleDeleteWorkspace(w.id)}
-                            className="ml-2 rounded p-0.5 text-stone-400 hover:text-rose-500"
-                            title="워크스페이스 삭제"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </button>
+                        {isRenaming ? (
+                          <input
+                            autoFocus
+                            aria-label="워크스페이스 새 이름"
+                            value={renameWsDraft}
+                            onChange={(e) => setRenameWsDraft(e.target.value)}
+                            onBlur={() => void handleRenameWorkspace(w.id)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') void handleRenameWorkspace(w.id);
+                              if (e.key === 'Escape') setRenamingWsId(null);
+                            }}
+                            className={`w-full rounded-md border px-1.5 py-0.5 text-xs outline-none ${inputBg}`}
+                          />
+                        ) : (
+                          <>
+                            <button
+                              onClick={() => handleSwitchWorkspace(w.id)}
+                              className="flex-1 truncate text-left"
+                            >
+                              {w.name}
+                            </button>
+                            <button
+                              onClick={() => {
+                                setRenamingWsId(w.id);
+                                setRenameWsDraft(w.name);
+                              }}
+                              className="rounded p-0.5 text-stone-400 hover:text-indigo-500"
+                              title="이름 바꾸기"
+                            >
+                              <Pencil className="h-3 w-3" />
+                            </button>
+                            {workspaces.length > 1 && (
+                              <button
+                                onClick={() => handleDeleteWorkspace(w.id)}
+                                className="rounded p-0.5 text-stone-400 hover:text-rose-500"
+                                title="워크스페이스 삭제"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </button>
+                            )}
+                          </>
                         )}
                       </div>
                     );
@@ -958,7 +1216,7 @@ export const App: React.FC = () => {
             <div>
               <div className={`mb-2 px-2 text-[11px] font-semibold ${textMuted}`}>빠르게 만들기</div>
               <div className="space-y-0.5">
-                {(['signal', 'decision', 'issue', 'outcome'] as NodeType[]).map((t) => (
+                {(['signal', 'decision', 'issue', 'entity', 'outcome'] as NodeType[]).map((t) => (
                   <button
                     key={t}
                     onClick={() => handleCreateNode(t)}
@@ -985,14 +1243,29 @@ export const App: React.FC = () => {
               }`}
             >
               <div className="flex items-center justify-between">
-                <span className={textMuted}>로컬 AI 브리지</span>
-                <span className="flex items-center gap-1 font-medium">
+                <span className={textMuted}>로컬 AI · 저장</span>
+                <span
+                  className="flex items-center gap-1 font-medium"
+                  title={localDbPath ? `자동 저장 경로: ${localDbPath}` : '브라우저 IndexedDB 저장'}
+                >
                   <span
-                    className={`h-2 w-2 rounded-full ${bridgeAvailable ? 'bg-emerald-500' : 'bg-stone-400'}`}
+                    className={`h-2 w-2 rounded-full ${
+                      syncState === 'saving'
+                        ? 'animate-pulse bg-amber-400'
+                        : bridgeAvailable
+                          ? 'bg-emerald-500'
+                          : 'bg-stone-400'
+                    }`}
                   />
-                  {bridgeAvailable ? '연결됨' : '웹 데모'}
+                  {syncState === 'saving' ? '저장 중' : bridgeAvailable ? '디스크 동기화' : '웹 데모'}
                 </span>
               </div>
+              {bridgeAvailable && localDbPath && (
+                <div className={`mt-1 flex items-center gap-1 truncate font-mono text-[9.5px] ${textMuted}`} title={localDbPath}>
+                  <HardDrive className="h-2.5 w-2.5 shrink-0" />
+                  <span className="truncate">{localDbPath.replace(/^\/Users\/[^/]+/, '~')}</span>
+                </div>
+              )}
               <div className="mt-2 flex items-center gap-1">
                 <button
                   onClick={handleExportMarkdown}
@@ -1030,15 +1303,17 @@ export const App: React.FC = () => {
                   복원
                   <input type="file" accept=".sqlite,.db" className="hidden" onChange={handleImportSqliteFile} />
                 </label>
-                <button
-                  onClick={handleResetPreset}
-                  className={`rounded-lg border p-1 transition ${
-                    isDark ? 'border-white/10 hover:bg-white/5' : 'border-[#E4E0D7] hover:bg-stone-100'
-                  }`}
-                  title="샘플 초기화"
-                >
-                  <RotateCcw className="h-3 w-3" />
-                </button>
+                {currentTemplateId !== 'blank' && (
+                  <button
+                    onClick={handleResetPreset}
+                    className={`rounded-lg border p-1 transition ${
+                      isDark ? 'border-white/10 hover:bg-white/5' : 'border-[#E4E0D7] hover:bg-stone-100'
+                    }`}
+                    title="샘플 초기화"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -1136,9 +1411,26 @@ export const App: React.FC = () => {
                   ))}
                 </div>
 
-                {/* 3-Step Friendly Walkthrough */}
+                {/* 3-Step Friendly Walkthrough (Dismissible) */}
+                {!hideGuide && (
                 <div className={`rounded-2xl border p-4 ${surfaceCard}`}>
-                  <div className="text-xs font-semibold">처음 오셨나요? 3단계로 바로 체험해 보세요</div>
+                  <div className="flex items-center justify-between">
+                    <div className="text-xs font-semibold">처음 오셨나요? 3단계로 바로 체험해 보세요</div>
+                    <button
+                      onClick={() => {
+                        setHideGuide(true);
+                        try {
+                          localStorage.setItem('kotohub_hide_guide', '1');
+                        } catch {
+                          /* ignore */
+                        }
+                      }}
+                      className={`rounded-lg p-1 ${textMuted} hover:bg-black/5 dark:hover:bg-white/5`}
+                      title="가이드 숨기기"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                   <div className="mt-3 grid gap-2.5 md:grid-cols-3">
                     <button
                       onClick={() => {
@@ -1202,6 +1494,7 @@ export const App: React.FC = () => {
                     </button>
                   </div>
                 </div>
+                )}
 
                 {/* Attention Needed + Active Tasks */}
                 <div className="grid gap-5 md:grid-cols-2">
@@ -1446,21 +1739,166 @@ export const App: React.FC = () => {
                         <input
                           aria-label="제목"
                           value={selectedNode.title}
-                          onChange={(e) => handleUpdateNode(selectedNode.id, { title: e.target.value })}
+                          onChange={(e) => handleUpdateNode(selectedNode.id, { title: e.target.value }, '제목 수정', false)}
                           className="w-full bg-transparent text-2xl font-bold tracking-tight outline-none"
                           placeholder="제목을 입력하세요"
                         />
-                        <p className={`mt-2 text-xs ${textMuted}`}>
-                          본문에 <code className="rounded bg-indigo-500/10 px-1 py-0.5 text-indigo-600 dark:text-indigo-300">[[supports:DEC-01]]</code>처럼 적으면 연결 지도에 자동으로 이어져요.
-                        </p>
-                        <textarea
-                          aria-label="본문"
-                          value={selectedNode.body}
-                          onChange={(e) => handleUpdateNode(selectedNode.id, { body: e.target.value })}
-                          rows={12}
-                          className={`mt-4 w-full rounded-2xl border p-5 text-[14px] leading-7 outline-none focus:border-indigo-400 ${surfaceCard}`}
-                          placeholder="생각, 회의 내용, 근거를 자유롭게 적어보세요..."
-                        />
+
+                        {/* Tag Chips Editor + Edit/Preview Toggle */}
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Tag className={`h-3.5 w-3.5 ${textMuted}`} />
+                            {selectedNode.tags.map((t) => (
+                              <span
+                                key={t}
+                                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                                  isDark
+                                    ? 'border-white/10 bg-white/5 text-slate-300'
+                                    : 'border-[#E4E0D7] bg-[#F5F3EE] text-stone-700'
+                                }`}
+                              >
+                                #{t}
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveTag(selectedNode, t)}
+                                  className="opacity-60 hover:text-rose-500 hover:opacity-100"
+                                  title="태그 삭제"
+                                >
+                                  <X className="h-2.5 w-2.5" />
+                                </button>
+                              </span>
+                            ))}
+                            <input
+                              aria-label="태그 추가"
+                              value={tagDraft}
+                              onChange={(e) => setTagDraft(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ',') {
+                                  e.preventDefault();
+                                  handleAddTag(selectedNode, tagDraft);
+                                }
+                              }}
+                              onBlur={() => tagDraft.trim() && handleAddTag(selectedNode, tagDraft)}
+                              placeholder="+ 태그 추가"
+                              className={`w-24 rounded-full border px-2.5 py-0.5 text-[11px] outline-none focus:w-32 focus:border-indigo-400 ${inputBg}`}
+                            />
+                          </div>
+
+                          <div
+                            className={`flex rounded-xl border p-0.5 text-[11px] ${
+                              isDark ? 'border-white/10 bg-[#1A1E29]' : 'border-[#E4E0D7] bg-[#F2F0EB]'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => setNoteMode('edit')}
+                              className={`flex items-center gap-1 rounded-lg px-2.5 py-1 font-medium ${
+                                noteMode === 'edit'
+                                  ? isDark
+                                    ? 'bg-white/10 text-white'
+                                    : 'bg-white shadow-xs'
+                                  : textMuted
+                              }`}
+                            >
+                              <Pencil className="h-3 w-3" /> 편집
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setWikiSuggest(null);
+                                setNoteMode('preview');
+                              }}
+                              className={`flex items-center gap-1 rounded-lg px-2.5 py-1 font-medium ${
+                                noteMode === 'preview'
+                                  ? isDark
+                                    ? 'bg-white/10 text-white'
+                                    : 'bg-white shadow-xs'
+                                  : textMuted
+                              }`}
+                            >
+                              <Eye className="h-3 w-3" /> 미리보기
+                            </button>
+                          </div>
+                        </div>
+
+                        {noteMode === 'edit' ? (
+                          <div className="relative mt-3">
+                            <p className={`mb-2 text-xs ${textMuted}`}>
+                              본문에 <code className="rounded bg-indigo-500/10 px-1 py-0.5 text-indigo-600 dark:text-indigo-300">[[</code>를 입력하면 다른 항목 자동완성 목록이 떠요. 마크다운(<code className="font-mono"># 제목</code>, <code className="font-mono">- [ ] 체크박스</code>)도 지원해요.
+                            </p>
+                            <textarea
+                              ref={noteTextareaRef}
+                              aria-label="본문"
+                              value={selectedNode.body}
+                              onChange={(e) => handleBodyChange(selectedNode, e.target.value, e.target.selectionStart)}
+                              onClick={(e) =>
+                                handleBodyChange(selectedNode, e.currentTarget.value, e.currentTarget.selectionStart)
+                              }
+                              onKeyUp={(e) => {
+                                if (e.key === 'Escape') {
+                                  setWikiSuggest(null);
+                                  return;
+                                }
+                                handleBodyChange(selectedNode, e.currentTarget.value, e.currentTarget.selectionStart);
+                              }}
+                              rows={13}
+                              className={`w-full rounded-2xl border p-5 text-[14px] leading-7 outline-none focus:border-indigo-400 ${surfaceCard}`}
+                              placeholder="생각, 회의 내용, 근거를 자유롭게 적어보세요... ([[ 입력으로 연결 자동완성)"
+                            />
+
+                            {/* [[ Wikilink Autocomplete Popover */}
+                            {wikiSuggest && (
+                              <div className={`mt-2 rounded-2xl border p-2 shadow-xl ${surfaceCard}`}>
+                                <div className={`px-2 py-1 text-[10px] font-semibold ${textMuted}`}>
+                                  연결할 항목 선택 (클릭 시 [[ID]] 삽입)
+                                </div>
+                                <div className="max-h-48 overflow-y-auto">
+                                  {nodes
+                                    .filter((n) => {
+                                      if (n.id === selectedNode.id) return false;
+                                      const rawQ = wikiSuggest.query.includes(':')
+                                        ? wikiSuggest.query.split(':')[1].trim().toLowerCase()
+                                        : wikiSuggest.query.trim().toLowerCase();
+                                      if (!rawQ) return true;
+                                      return (
+                                        n.id.toLowerCase().includes(rawQ) || n.title.toLowerCase().includes(rawQ)
+                                      );
+                                    })
+                                    .slice(0, 8)
+                                    .map((n) => (
+                                      <button
+                                        key={n.id}
+                                        type="button"
+                                        onMouseDown={(e) => {
+                                          e.preventDefault();
+                                          handleInsertWikiSuggestion(selectedNode, n.id);
+                                        }}
+                                        className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs hover:bg-black/5 dark:hover:bg-white/5"
+                                      >
+                                        <span className="flex items-center gap-2">
+                                          <span className={`h-2 w-2 rounded-full ${TYPE_INFO[n.type].dot}`} />
+                                          <span className="font-mono text-[11px] font-semibold text-indigo-600 dark:text-indigo-300">
+                                            {n.id}
+                                          </span>
+                                          <span className="truncate">{n.title}</span>
+                                        </span>
+                                        <span className={`text-[10px] ${textMuted}`}>{TYPE_INFO[n.type].shortKo}</span>
+                                      </button>
+                                    ))}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className={`mt-4 min-h-[260px] rounded-2xl border p-6 ${surfaceCard}`}>
+                            <MarkdownPreview
+                              markdown={selectedNode.body}
+                              nodes={nodes}
+                              onNavigateNode={(id) => setSelectedId(id)}
+                              onToggleCheckbox={(lineIdx) => handleToggleCheckboxInBody(selectedNode, lineIdx)}
+                            />
+                          </div>
+                        )}
 
                         {parseWikiLinks(selectedNode.body).length > 0 && (
                           <div className={`mt-4 rounded-2xl border p-4 ${surfaceCard}`}>
@@ -1650,11 +2088,36 @@ export const App: React.FC = () => {
                 <div className="grid min-h-0 flex-1 grid-cols-5 gap-3.5 overflow-x-auto">
                   {ISSUE_COLUMNS.map((col) => {
                     const colIssues = issueNodes.filter((n) => n.status === col);
+                    const isOver = dragOverCol === col;
                     return (
                       <div
                         key={col}
-                        className={`flex min-w-[175px] flex-col rounded-2xl border p-2.5 ${
-                          isDark ? 'border-white/10 bg-[#151821]' : 'border-[#EAE7DF] bg-[#F3F1EC]'
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          if (dragOverCol !== col) setDragOverCol(col);
+                        }}
+                        onDragLeave={() => {
+                          if (dragOverCol === col) setDragOverCol(null);
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          const issueId = e.dataTransfer.getData('text/plain') || draggedIssueId;
+                          setDragOverCol(null);
+                          setDraggedIssueId(null);
+                          if (issueId) {
+                            const target = nodesMap.get(issueId);
+                            if (target && target.status !== col) {
+                              void handleUpdateNode(issueId, { status: col }, `보드 드래그 이동 (${STATUS_KO[col]})`, true);
+                              showToast(`${issueId} → '${STATUS_KO[col]}'로 이동했어요`);
+                            }
+                          }
+                        }}
+                        className={`flex min-w-[175px] flex-col rounded-2xl border p-2.5 transition ${
+                          isOver
+                            ? 'border-indigo-500 bg-indigo-500/10 ring-2 ring-indigo-500/20'
+                            : isDark
+                              ? 'border-white/10 bg-[#151821]'
+                              : 'border-[#EAE7DF] bg-[#F3F1EC]'
                         }`}
                       >
                         <div className="mb-2 flex items-center justify-between px-1.5 text-xs font-semibold">
@@ -1667,8 +2130,24 @@ export const App: React.FC = () => {
                             const outs = edges.filter(
                               (e) => e.sourceId === iss.id && nodesMap.get(e.targetId)?.type === 'outcome',
                             );
+                            const isDragging = draggedIssueId === iss.id;
                             return (
-                              <div key={iss.id} className={`rounded-xl border p-3.5 transition ${surfaceCard}`}>
+                              <div
+                                key={iss.id}
+                                draggable
+                                onDragStart={(e) => {
+                                  setDraggedIssueId(iss.id);
+                                  e.dataTransfer.setData('text/plain', iss.id);
+                                  e.dataTransfer.effectAllowed = 'move';
+                                }}
+                                onDragEnd={() => {
+                                  setDraggedIssueId(null);
+                                  setDragOverCol(null);
+                                }}
+                                className={`cursor-grab rounded-xl border p-3.5 transition active:cursor-grabbing ${surfaceCard} ${
+                                  isDragging ? 'scale-[0.98] opacity-50' : ''
+                                }`}
+                              >
                                 <div className="flex items-center justify-between">
                                   <button
                                     onClick={() => {
@@ -2328,8 +2807,61 @@ export const App: React.FC = () => {
               </button>
             </div>
             <p className={`mt-1 text-xs ${textMuted}`}>
-              현재 선택된 엔진(<strong>{aiEngine === 'offline' ? '오프라인 즉시 분석' : aiEngine}</strong>)으로 회의록을 메모·결정·할 일·목표로 정리하고, 승인 후에만 저장합니다.
+              원하는 AI 엔진을 골라 회의록을 메모·결정·할 일·목표로 정리하고, 승인 후에만 저장합니다.
             </p>
+
+            {/* Direct AI Engine Selector Inside Modal */}
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setAiEngine('offline')}
+                className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                  aiEngine === 'offline'
+                    ? 'border-indigo-500 bg-indigo-600 text-white'
+                    : `${surfaceCard} ${textMuted}`
+                }`}
+              >
+                ⚡ 오프라인
+              </button>
+              {(['ollama', 'agy', 'claude', 'codex'] as const).map((eng) => {
+                const info = localProviders.find((p) => p.id === eng);
+                const available = Boolean(bridgeAvailable && info?.available);
+                const active = aiEngine === eng;
+                return (
+                  <button
+                    key={eng}
+                    type="button"
+                    disabled={!available}
+                    onClick={() => setAiEngine(eng)}
+                    className={`flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                      active
+                        ? 'border-indigo-500 bg-indigo-600 text-white'
+                        : available
+                          ? `${surfaceCard} hover:border-indigo-400`
+                          : `cursor-not-allowed opacity-45 ${surfaceCard}`
+                    }`}
+                    title={info?.detail || '로컬 실행(npm run dev) 시 자동 연결'}
+                  >
+                    <span className={`h-1.5 w-1.5 rounded-full ${available ? 'bg-emerald-400' : 'bg-stone-400'}`} />
+                    {eng === 'ollama' ? 'Ollama' : eng === 'agy' ? 'agy' : eng === 'claude' ? 'Claude' : 'Codex'}
+                  </button>
+                );
+              })}
+              {aiEngine === 'ollama' && ollamaInfo?.models && ollamaInfo.models.length > 0 && (
+                <select
+                  aria-label="모달 Ollama 모델"
+                  value={ollamaModel}
+                  onChange={(e) => setOllamaModel(e.target.value)}
+                  className={`rounded-lg border px-2 py-1 text-[11px] ${inputBg}`}
+                >
+                  {ollamaInfo.models.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
 
             <div className="mt-4 space-y-3">
               <input

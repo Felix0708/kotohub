@@ -1,4 +1,6 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
@@ -6,20 +8,27 @@ import { KernoDB } from '../core/db.js';
 import { seedAllPresets } from '../core/presets.js';
 import type { ExtractionProposal } from '../core/types.js';
 
-const dbPath = process.env.KOTOHUB_DB_PATH || '';
+const inMemory = process.env.KOTOHUB_IN_MEMORY === '1';
+const dbPath = inMemory
+  ? ''
+  : process.env.KOTOHUB_DB_PATH?.trim() || join(homedir(), 'KotoHub', 'kotohub.sqlite');
+
+function persist(db: KernoDB): void {
+  if (!dbPath) return;
+  mkdirSync(dirname(dbPath), { recursive: true });
+  const tmpPath = `${dbPath}.tmp-${process.pid}-${Date.now()}`;
+  writeFileSync(tmpPath, db.exportBytes());
+  renameSync(tmpPath, dbPath);
+}
 
 async function initDb(): Promise<KernoDB> {
   const initialBytes = dbPath && existsSync(dbPath) ? new Uint8Array(readFileSync(dbPath)) : undefined;
   const db = await KernoDB.open(initialBytes);
   if (db.listWorkspaces().length === 0) {
     seedAllPresets(db);
-    if (dbPath) writeFileSync(dbPath, db.exportBytes());
+    persist(db);
   }
   return db;
-}
-
-function persist(db: KernoDB): void {
-  if (dbPath) writeFileSync(dbPath, db.exportBytes());
 }
 
 async function main() {

@@ -10,8 +10,8 @@
 ```text
 Browser (0ms Local-First · 라이트/다크 모드 · GitHub Pages 정적 배포 가능)
   ├─ React + Tailwind (홈 · 메모 · 할 일 보드 · 연결 지도 · AI 비서)
-  ├─ 동적 워크스페이스 (시작 샘플 + 내 빈 공간 + 온디맨드 템플릿 추가)
-  ├─ IndexedDB 자동 저장 + .sqlite 백업/복원 + Obsidian .md 내보내기/가져오기
+  ├─ 동적 워크스페이스 (로컬 실행 시 빈 개인 공간 자동 시작 · 웹 데모 시 시작 샘플 + 온디맨드 템플릿)
+  ├─ 로컬 디스크 자동 저장(~/KotoHub/kotohub.sqlite · MCP 실시간 공유) + IndexedDB + .sqlite/.md 백업·복원
   └─ Core Engine (src/core/db.ts — 순수 TypeScript + 공식 @sqlite.org/sqlite-wasm 3.55)
        ├─ Property Graph Tables: workspaces · nodes · edges · events (Append-only Audit Log)
        ├─ SQL WITH RECURSIVE CTE: "이게 바뀌면?" 영향도 분석 · 계보 추적 · 순환 의존성 감지

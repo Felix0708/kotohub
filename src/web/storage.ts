@@ -46,6 +46,30 @@ export async function saveSqliteBytes(bytes: Uint8Array): Promise<void> {
   }
 }
 
+export async function loadDiskSqliteBytes(): Promise<Uint8Array | undefined> {
+  try {
+    const res = await fetch('/api/db', { cache: 'no-store' });
+    if (res.status === 204 || !res.ok) return undefined;
+    const buf = await res.arrayBuffer();
+    return buf.byteLength >= 100 ? new Uint8Array(buf) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function saveDiskSqliteBytes(bytes: Uint8Array): Promise<boolean> {
+  try {
+    const res = await fetch('/api/db', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: bytes as unknown as BodyInit,
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export function triggerFileDownload(filename: string, data: BlobPart, mimeType: string): void {
   const blob = new Blob([data], { type: mimeType });
   const url = URL.createObjectURL(blob);

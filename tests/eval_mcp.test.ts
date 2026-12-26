@@ -32,6 +32,7 @@ describe('KotoHub MCP Server (Stdio E2E)', () => {
       command: 'npx',
       args: ['tsx', 'src/mcp/server.ts'],
       cwd: process.cwd(),
+      env: { ...process.env, KOTOHUB_IN_MEMORY: '1' } as Record<string, string>,
     });
     const client = new Client({ name: 'kotohub-test-client', version: '1.0.0' });
     await client.connect(transport);
