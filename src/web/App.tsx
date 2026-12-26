@@ -49,6 +49,7 @@ import type {
 } from '../core/types.js';
 import { EVAL_CASES, runBenchmarkSuite, type BenchmarkReport } from '../eval/benchmark.js';
 import { MarkdownPreview } from './MarkdownPreview.js';
+import { NetworkGraph, type GraphItemKind } from './NetworkGraph.js';
 import { OntologyGraph } from './OntologyGraph.js';
 import {
   loadDiskSqliteBytes,
@@ -246,6 +247,11 @@ export const App: React.FC = () => {
   const [taskViewMode, setTaskViewMode] = useState<'board' | 'list'>('board');
   const [draggedIssueId, setDraggedIssueId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
+  const [mapViewMode, setMapViewMode] = useState<'network' | 'flow'>('network');
+  const [activeGraphKinds, setActiveGraphKinds] = useState<Set<GraphItemKind>>(
+    () => new Set<GraphItemKind>(['signal', 'decision', 'issue', 'entity', 'outcome', 'topic']),
+  );
+  const [selectedTopic, setSelectedTopic] = useState<string | null>(null);
   const [impactReport, setImpactReport] = useState<ImpactReport | null>(null);
   const [showTechDetails, setShowTechDetails] = useState(false);
   const [showBenchDetails, setShowBenchDetails] = useState(false);
@@ -539,6 +545,7 @@ export const App: React.FC = () => {
   const handleSwitchWorkspace = (nextId: string) => {
     setWorkspaceId(nextId);
     setWsMenuOpen(false);
+    setSelectedTopic(null);
     setImpactReport(null);
     setComparison(null);
     setLiveAsk(null);
@@ -776,9 +783,23 @@ export const App: React.FC = () => {
     await persistAndRefresh();
   };
 
+  const handleToggleGraphKind = (kind: GraphItemKind) => {
+    setActiveGraphKinds((prev) => {
+      const next = new Set(prev);
+      if (next.has(kind)) {
+        if (next.size > 1) next.delete(kind);
+      } else {
+        next.add(kind);
+      }
+      return next;
+    });
+    if (kind === 'topic') setSelectedTopic(null);
+  };
+
   const handleSimulateImpact = (nodeId: string) => {
     const db = dbRef.current;
     if (!db) return;
+    setSelectedTopic(null);
     setSelectedId(nodeId);
     setImpactReport(db.analyzeImpact(workspaceId, nodeId, 4));
     setActiveTab('map');
@@ -2295,16 +2316,45 @@ export const App: React.FC = () => {
             </div>
           )}
 
-          {/* TAB 4: CONNECTION MAP (ONTOLOGY & IMPACT) */}
+          {/* TAB 4: CONNECTION MAP (NETWORK CONSTELLATION + CAUSAL FLOW + IMPACT) */}
           {activeTab === 'map' && (
             <div className="flex min-w-0 flex-1">
               <div className="flex min-w-0 flex-1 flex-col p-4">
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-base font-bold">연결 지도</h2>
-                    <p className={`text-xs ${textMuted}`}>
-                      카드를 클릭한 뒤 “이게 바뀌면?”을 눌러 연쇄 영향을 바로 확인해 보세요.
-                    </p>
+                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-3">
+                    <h2 className="text-base font-bold">연결과 인사이트</h2>
+                    <div
+                      className={`flex rounded-xl border p-0.5 text-xs ${
+                        isDark ? 'border-white/10 bg-[#1A1E29]' : 'border-[#E4E0D7] bg-[#F2F0EB]'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setMapViewMode('network')}
+                        className={`rounded-lg px-2.5 py-1 font-medium transition ${
+                          mapViewMode === 'network'
+                            ? isDark
+                              ? 'bg-white/10 text-white'
+                              : 'bg-white shadow-xs'
+                            : textMuted
+                        }`}
+                      >
+                        네트워크
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMapViewMode('flow')}
+                        className={`rounded-lg px-2.5 py-1 font-medium transition ${
+                          mapViewMode === 'flow'
+                            ? isDark
+                              ? 'bg-white/10 text-white'
+                              : 'bg-white shadow-xs'
+                            : textMuted
+                        }`}
+                      >
+                        흐름 지도
+                      </button>
+                    </div>
                   </div>
                   <div className="flex items-center gap-2">
                     {selectedNode && (
@@ -2329,6 +2379,50 @@ export const App: React.FC = () => {
                   </div>
                 </div>
 
+                {/* Type & Topic (#Tag) Filter Chips */}
+                <div className="mb-3 flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      { kind: 'signal' as const, label: '메모', dot: '#0284C7', count: nodes.filter((n) => n.type === 'signal').length },
+                      { kind: 'decision' as const, label: '결정', dot: '#D97706', count: nodes.filter((n) => n.type === 'decision').length },
+                      { kind: 'issue' as const, label: '할 일', dot: '#4F46E5', count: nodes.filter((n) => n.type === 'issue').length },
+                      { kind: 'entity' as const, label: '대상', dot: '#0D9488', count: nodes.filter((n) => n.type === 'entity').length },
+                      { kind: 'outcome' as const, label: '목표', dot: '#059669', count: nodes.filter((n) => n.type === 'outcome').length },
+                      {
+                        kind: 'topic' as const,
+                        label: '주제 (#태그)',
+                        dot: '#B47B38',
+                        count: new Set(nodes.flatMap((n) => n.tags.map((t) => t.trim()).filter(Boolean))).size,
+                      },
+                    ] as const
+                  ).map((chip) => {
+                    const active = activeGraphKinds.has(chip.kind);
+                    return (
+                      <button
+                        key={chip.kind}
+                        type="button"
+                        onClick={() => handleToggleGraphKind(chip.kind)}
+                        className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-medium transition ${
+                          active
+                            ? isDark
+                              ? 'border-white/15 bg-white/10 text-slate-100'
+                              : 'border-[#DDD8CE] bg-[#ECEAE4] text-[#1F1D1A]'
+                            : isDark
+                              ? 'border-white/10 bg-transparent text-slate-500 opacity-60 hover:opacity-90'
+                              : 'border-[#E7E4DC] bg-white/60 text-stone-400 hover:text-stone-600'
+                        }`}
+                      >
+                        <span
+                          className="h-2 w-2 rounded-full"
+                          style={{ backgroundColor: chip.dot, opacity: active ? 1 : 0.45 }}
+                        />
+                        <span>{chip.label}</span>
+                        <span className="font-mono text-[10px] opacity-60">{chip.count}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
                 {impactReport && (
                   <div
                     className={`mb-3 rounded-2xl border p-3.5 text-xs ${
@@ -2350,15 +2444,30 @@ export const App: React.FC = () => {
                 )}
 
                 <div className="min-h-0 flex-1">
-                  <OntologyGraph
-                    nodes={nodes}
-                    edges={edges}
-                    selectedId={selectedId}
-                    impactReport={impactReport}
-                    diagnosticNodeIds={diagnosticNodeIds}
-                    isDark={isDark}
-                    onSelect={(id) => setSelectedId(id)}
-                  />
+                  {mapViewMode === 'network' ? (
+                    <NetworkGraph
+                      nodes={nodes}
+                      edges={edges}
+                      activeKinds={activeGraphKinds}
+                      selectedId={selectedId}
+                      selectedTopic={selectedTopic}
+                      impactReport={impactReport}
+                      diagnosticNodeIds={diagnosticNodeIds}
+                      isDark={isDark}
+                      onSelectNode={(id) => setSelectedId(id)}
+                      onSelectTopic={(tag) => setSelectedTopic(tag)}
+                    />
+                  ) : (
+                    <OntologyGraph
+                      nodes={nodes.filter((n) => activeGraphKinds.has(n.type))}
+                      edges={edges}
+                      selectedId={selectedId}
+                      impactReport={impactReport}
+                      diagnosticNodeIds={diagnosticNodeIds}
+                      isDark={isDark}
+                      onSelect={(id) => setSelectedId(id)}
+                    />
+                  )}
                 </div>
               </div>
 
@@ -2368,7 +2477,43 @@ export const App: React.FC = () => {
                   isDark ? 'border-white/10 bg-[#141720]' : 'border-[#E7E4DC] bg-[#F6F5F0]'
                 }`}
               >
-                {selectedNode && (
+                {selectedTopic ? (
+                  <div className={`mb-4 rounded-2xl border p-3.5 ${surfaceCard}`}>
+                    <div className="flex items-center justify-between">
+                      <span className="rounded-md border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+                        주제 · #{selectedTopic}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedTopic(null)}
+                        className={`text-xs ${textMuted} hover:text-current`}
+                      >
+                        닫기
+                      </button>
+                    </div>
+                    <div className="mt-2.5 space-y-1.5">
+                      {nodes
+                        .filter((n) => n.tags.includes(selectedTopic))
+                        .map((n) => (
+                          <button
+                            key={n.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedTopic(null);
+                              setSelectedId(n.id);
+                            }}
+                            className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-xs hover:bg-black/5 dark:hover:bg-white/5"
+                          >
+                            <span className="flex items-center gap-2 truncate">
+                              <span className={`h-2 w-2 shrink-0 rounded-full ${TYPE_INFO[n.type].dot}`} />
+                              <span className="truncate font-medium">{n.title}</span>
+                            </span>
+                            <span className={`ml-2 shrink-0 font-mono text-[10px] ${textMuted}`}>{n.id}</span>
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                ) : selectedNode ? (
                   <div className={`mb-4 rounded-2xl border p-3.5 ${surfaceCard}`}>
                     <div className="flex items-center justify-between">
                       <span
@@ -2390,7 +2535,7 @@ export const App: React.FC = () => {
                       {selectedNode.body || '아직 본문이 비어 있어요.'}
                     </p>
                   </div>
-                )}
+                ) : null}
 
                 <div className="flex-1 overflow-y-auto">
                   <div className="flex items-center justify-between">
