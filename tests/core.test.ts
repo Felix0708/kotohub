@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { KernoDB } from '../src/core/db.js';
+import { KotoHubDB } from '../src/core/db.js';
 import { seedAllPresets, seedWorkspace } from '../src/core/presets.js';
 
-describe('KernoDB SQLite-WASM Property Graph Core', () => {
+describe('KotoHubDB SQLite-WASM Property Graph Core', () => {
   it('opens SQLite 3.5x WASM, persists via binary export/deserialize, and records append-only audit events', async () => {
-    const db = await KernoDB.open();
+    const db = await KotoHubDB.open();
     expect(db.sqliteVersion.startsWith('3.')).toBe(true);
 
     seedWorkspace(db, 'po-pm');
@@ -21,14 +21,14 @@ describe('KernoDB SQLite-WASM Property Graph Core', () => {
     expect(bytes.byteLength).toBeGreaterThan(10_000);
     db.close();
 
-    const restored = await KernoDB.open(bytes);
+    const restored = await KotoHubDB.open(bytes);
     expect(restored.listNodes('po-pm').length).toBe(nodesBefore.length);
     expect(restored.listEdges('po-pm').length).toBe(edgesBefore.length);
     restored.close();
   });
 
   it('runs SQL WITH RECURSIVE multi-hop What-If Impact Analysis across causal chains', async () => {
-    const db = await KernoDB.open();
+    const db = await KotoHubDB.open();
     seedWorkspace(db, 'kr-jp-bd');
 
     // Impact from SIG-01 (Tokyo retail customer meeting) -> DEC-01 -> ISS-01/ISS-02 -> ENT-01/OUT-01
@@ -47,7 +47,7 @@ describe('KernoDB SQLite-WASM Property Graph Core', () => {
   });
 
   it('detects all 6 decision hygiene anomalies including recursive dependency cycles', async () => {
-    const db = await KernoDB.open();
+    const db = await KotoHubDB.open();
     seedWorkspace(db, 'po-pm');
 
     // Add a deliberate 2-node dependency cycle to verify WITH RECURSIVE cycle detection
@@ -68,7 +68,7 @@ describe('KernoDB SQLite-WASM Property Graph Core', () => {
   });
 
   it('parses Obsidian [[relation:ID]] wikilinks and roundtrips Obsidian Markdown Vault export/import', async () => {
-    const db = await KernoDB.open();
+    const db = await KotoHubDB.open();
     seedWorkspace(db, 'eng-ax');
 
     db.upsertNode({
@@ -91,16 +91,26 @@ describe('KernoDB SQLite-WASM Property Graph Core', () => {
     const exported = db.exportObsidianVault('eng-ax');
     expect(exported.length).toBe(db.listNodes('eng-ax').length);
 
-    const db2 = await KernoDB.open();
+    const db2 = await KotoHubDB.open();
     const res = db2.importObsidianVault('imported-eng', exported);
     expect(res.nodesImported).toBe(exported.length);
     expect(res.edgesSynced).toBeGreaterThanOrEqual(edges.length);
+
+    // Also verify single-file bundled markdown export (`<!-- FILE: ... -->`) roundtrips back into all nodes
+    const bundledMd = exported.map((f) => `<!-- FILE: ${f.filename} -->\n${f.content}`).join('\n\n---\n\n');
+    const db3 = await KotoHubDB.open();
+    const bundledRes = db3.importObsidianVault('imported-bundle', [
+      { filename: 'kotohub-eng-ax-obsidian.md', content: bundledMd },
+    ]);
+    expect(bundledRes.nodesImported).toBe(exported.length);
+    expect(bundledRes.edgesSynced).toBeGreaterThanOrEqual(edges.length);
     db.close();
     db2.close();
+    db3.close();
   });
 
   it('surfaces multi-hop causal context in Ontology GraphRAG that Flat Hybrid search misses', async () => {
-    const db = await KernoDB.open();
+    const db = await KotoHubDB.open();
     seedAllPresets(db);
 
     const cmp = db.compareRetrieval('kr-jp-bd', '도쿄 리테일 A사 개인정보 마스킹 요구사항으로 인해 영향받는 목표 매출과 블로킹 이슈는?', 3);
@@ -115,7 +125,7 @@ describe('KernoDB SQLite-WASM Property Graph Core', () => {
   });
 
   it('extracts structured Signal -> Decision -> Issue -> Outcome proposals from raw meeting notes and commits with audit log', async () => {
-    const db = await KernoDB.open();
+    const db = await KotoHubDB.open();
     seedWorkspace(db, 'po-pm');
 
     const proposal = db.proposeFromRawNote(

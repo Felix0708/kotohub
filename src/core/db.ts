@@ -167,7 +167,7 @@ export interface UpsertNodeInput {
   syncWikiLinks?: boolean;
 }
 
-export class KernoDB {
+export class KotoHubDB {
   private sqlite3: Sqlite3Module;
   private db: SqliteDB;
 
@@ -176,7 +176,7 @@ export class KernoDB {
     this.db = db;
   }
 
-  static async open(initialBytes?: Uint8Array): Promise<KernoDB> {
+  static async open(initialBytes?: Uint8Array): Promise<KotoHubDB> {
     const sqlite3 = await getSqlite3();
     const db = new sqlite3.oo1.DB(':memory:');
     if (initialBytes && initialBytes.byteLength > 0) {
@@ -195,7 +195,7 @@ export class KernoDB {
       }
     }
     db.exec(SCHEMA_SQL);
-    return new KernoDB(sqlite3, db);
+    return new KotoHubDB(sqlite3, db);
   }
 
   get sqliteVersion(): string {
@@ -1329,9 +1329,23 @@ export class KernoDB {
     files: { filename: string; content: string }[],
     actor = 'user',
   ): { nodesImported: number; edgesSynced: number } {
+    // Expand bundled KotoHub export files (`<!-- FILE: ... -->`) into individual markdown entries
+    const expandedFiles: { filename: string; content: string }[] = [];
+    for (const f of files) {
+      if (/<!--\s*FILE:\s*.+?\s*-->/.test(f.content)) {
+        const regex = /<!--\s*FILE:\s*(.+?)\s*-->\r?\n([\s\S]*?)(?=\r?\n---\r?\n+<!--\s*FILE:|$)/g;
+        let match: RegExpExecArray | null;
+        while ((match = regex.exec(f.content)) !== null) {
+          expandedFiles.push({ filename: match[1].trim(), content: match[2].trim() });
+        }
+      } else {
+        expandedFiles.push(f);
+      }
+    }
+
     const importedNodes: OntologyNode[] = [];
 
-    for (const f of files) {
+    for (const f of expandedFiles) {
       const fmMatch = f.content.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/);
       const meta: Record<string, string> = {};
       let body = f.content.trim();

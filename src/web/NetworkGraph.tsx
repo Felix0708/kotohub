@@ -241,6 +241,19 @@ export const NetworkGraph: React.FC<Props> = ({
     setOverrides({});
   }, [nodes.length, activeKinds]);
 
+  // Attach non-passive wheel listener so pinch/scroll zoom never triggers passive preventDefault console warnings
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const delta = e.deltaY > 0 ? -0.1 : 0.1;
+      setZoom((z) => Math.max(0.6, Math.min(2.2, Math.round((z + delta) * 100) / 100)));
+    };
+    svg.addEventListener('wheel', onWheel, { passive: false });
+    return () => svg.removeEventListener('wheel', onWheel);
+  }, []);
+
   const positionedMap = useMemo(() => {
     const map = new Map<string, SimNode>();
     for (const n of graphData.nodes) {
@@ -388,11 +401,6 @@ export const NetworkGraph: React.FC<Props> = ({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerLeave={handlePointerUp}
-        onWheel={(e) => {
-          e.preventDefault();
-          const delta = e.deltaY > 0 ? -0.1 : 0.1;
-          setZoom((z) => Math.max(0.6, Math.min(2.2, Math.round((z + delta) * 100) / 100)));
-        }}
       >
         <g
           transform={`translate(${graphData.width / 2 + pan.x}, ${graphData.height / 2 + pan.y}) scale(${zoom}) translate(${-graphData.width / 2}, ${-graphData.height / 2})`}

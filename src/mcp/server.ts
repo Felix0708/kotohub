@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { KernoDB } from '../core/db.js';
+import { KotoHubDB } from '../core/db.js';
 import { seedAllPresets } from '../core/presets.js';
 import type { ExtractionProposal } from '../core/types.js';
 
@@ -13,7 +13,7 @@ const dbPath = inMemory
   ? ''
   : process.env.KOTOHUB_DB_PATH?.trim() || join(homedir(), 'KotoHub', 'kotohub.sqlite');
 
-function persist(db: KernoDB): void {
+function persist(db: KotoHubDB): void {
   if (!dbPath) return;
   mkdirSync(dirname(dbPath), { recursive: true });
   const tmpPath = `${dbPath}.tmp-${process.pid}-${Date.now()}`;
@@ -21,9 +21,9 @@ function persist(db: KernoDB): void {
   renameSync(tmpPath, dbPath);
 }
 
-async function initDb(): Promise<KernoDB> {
+async function initDb(): Promise<KotoHubDB> {
   const initialBytes = dbPath && existsSync(dbPath) ? new Uint8Array(readFileSync(dbPath)) : undefined;
-  const db = await KernoDB.open(initialBytes);
+  const db = await KotoHubDB.open(initialBytes);
   if (db.listWorkspaces().length === 0) {
     seedAllPresets(db);
     persist(db);

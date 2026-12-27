@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { KernoDB } from '../src/core/db.js';
+import { KotoHubDB } from '../src/core/db.js';
 import { seedAllPresets } from '../src/core/presets.js';
 import { runBenchmarkSuite } from '../src/eval/benchmark.js';
 
 describe('GraphRAG 18-Case Eval Harness', () => {
   it('Ontology GraphRAG significantly outperforms Flat BM25 and Flat Vector on multi-hop recall', async () => {
-    const db = await KernoDB.open();
+    const db = await KotoHubDB.open();
     seedAllPresets(db);
     const report = runBenchmarkSuite(db);
     db.close();

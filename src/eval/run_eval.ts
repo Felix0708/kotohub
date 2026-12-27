@@ -1,11 +1,11 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { KernoDB } from '../core/db.js';
+import { KotoHubDB } from '../core/db.js';
 import { seedAllPresets } from '../core/presets.js';
 import { runBenchmarkSuite } from './benchmark.js';
 
 async function main() {
-  const db = await KernoDB.open();
+  const db = await KotoHubDB.open();
   seedAllPresets(db);
 
   const report = runBenchmarkSuite(db);

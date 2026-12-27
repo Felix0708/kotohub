@@ -1,4 +1,4 @@
-import type { KernoDB } from './db.js';
+import type { KotoHubDB } from './db.js';
 import type { NodeType, Priority, RelationType, WorkspacePresetId, WorkspacePresetMeta } from './types.js';
 
 export const WORKSPACE_PRESETS: WorkspacePresetMeta[] = [
@@ -524,7 +524,7 @@ const SEED_DATA: Record<Exclude<WorkspacePresetId, 'blank'>, { nodes: SeedNode[]
 };
 
 export function seedWorkspace(
-  db: KernoDB,
+  db: KotoHubDB,
   workspaceId: string,
   templateId: WorkspacePresetId = (workspaceId in SEED_DATA ? (workspaceId as WorkspacePresetId) : 'blank'),
   displayName?: string,
@@ -558,7 +558,7 @@ export function seedWorkspace(
   }
 }
 
-export function seedAllPresets(db: KernoDB): void {
+export function seedAllPresets(db: KotoHubDB): void {
   seedWorkspace(db, 'po-pm', 'po-pm', 'AI 제품 기획');
   seedWorkspace(db, 'kr-jp-bd', 'kr-jp-bd', '한·일 B2B 확장');
   seedWorkspace(db, 'eng-ax', 'eng-ax', 'AI · 데이터 플랫폼');

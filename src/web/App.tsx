@@ -30,7 +30,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { KernoDB } from '../core/db.js';
+import { KotoHubDB } from '../core/db.js';
 import { seedAllPresets, seedWorkspace, WORKSPACE_PRESETS } from '../core/presets.js';
 import { parseWikiLinks } from '../core/text.js';
 import type {
@@ -210,7 +210,7 @@ const SAMPLE_MEETING_NOTES: Record<WorkspacePresetId, { title: string; body: str
 };
 
 export const App: React.FC = () => {
-  const dbRef = useRef<KernoDB | null>(null);
+  const dbRef = useRef<KotoHubDB | null>(null);
   const bridgeRef = useRef(false);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const noteTextareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -416,7 +416,7 @@ export const App: React.FC = () => {
         initialBytes = await loadSavedSqliteBytes();
       }
 
-      const db = await KernoDB.open(initialBytes);
+      const db = await KotoHubDB.open(initialBytes);
       let wsList = db.listWorkspaceRecords();
       if (wsList.length === 0) {
         if (hasBridge) {
@@ -608,7 +608,7 @@ export const App: React.FC = () => {
   };
 
   const runIsolatedBenchmark = useCallback(async () => {
-    const benchDb = await KernoDB.open();
+    const benchDb = await KotoHubDB.open();
     seedAllPresets(benchDb);
     const report = runBenchmarkSuite(benchDb);
     benchDb.close();
@@ -848,7 +848,7 @@ export const App: React.FC = () => {
     if (!file) return;
     try {
       const buf = new Uint8Array(await file.arrayBuffer());
-      const restored = await KernoDB.open(buf);
+      const restored = await KotoHubDB.open(buf);
       const wsRecords = restored.listWorkspaceRecords();
       if (wsRecords.length === 0) {
         const ids = restored.listWorkspaces();
@@ -876,11 +876,13 @@ export const App: React.FC = () => {
 
   const handleImportMarkdownFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const db = dbRef.current;
-    const file = e.target.files?.[0];
-    if (!db || !file) return;
-    const text = await file.text();
-    const res = db.importObsidianVault(workspaceId, [{ filename: file.name, content: text }]);
-    await persistAndRefresh();
+    const fileList = e.target.files ? Array.from(e.target.files) : [];
+    if (!db || fileList.length === 0) return;
+    const entries = await Promise.all(
+      fileList.map(async (file) => ({ filename: file.name, content: await file.text() })),
+    );
+    const res = db.importObsidianVault(workspaceId, entries);
+    await persistAndRefresh(true);
     showToast(`노트 ${res.nodesImported}개와 연결 ${res.edgesSynced}개를 가져왔어요`);
     e.target.value = '';
   };
@@ -1021,7 +1023,7 @@ export const App: React.FC = () => {
       {/* Clean Top Bar */}
       <header className={`relative z-30 flex h-14 shrink-0 items-center justify-between border-b px-4 backdrop-blur ${surfaceHeader}`}>
         <div className="flex items-center gap-3">
-          {/* Haru Brand Mark */}
+          {/* KotoHub Brand Mark */}
           <button
             onClick={() => setActiveTab('home')}
             className="flex items-center gap-2.5 text-left"
@@ -1304,7 +1306,7 @@ export const App: React.FC = () => {
                   title="옵시디언 .md 가져오기"
                 >
                   <Upload className="h-3 w-3" /> 열기
-                  <input type="file" accept=".md,.txt" className="hidden" onChange={handleImportMarkdownFile} />
+                  <input type="file" accept=".md,.txt" multiple className="hidden" onChange={handleImportMarkdownFile} />
                 </label>
                 <button
                   onClick={handleExportSqlite}
@@ -2749,7 +2751,7 @@ export const App: React.FC = () => {
                         </div>
                       </div>
 
-                      {/* Right: Haru Ontology GraphRAG */}
+                      {/* Right: KotoHub Ontology GraphRAG */}
                       <div
                         className={`rounded-2xl border p-4 ${
                           isDark

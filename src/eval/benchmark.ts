@@ -1,4 +1,4 @@
-import type { KernoDB } from '../core/db.js';
+import type { KotoHubDB } from '../core/db.js';
 import type { RetrievalOutput, WorkspacePresetId } from '../core/types.js';
 
 export interface EvalCase {
@@ -210,7 +210,7 @@ function percentile(values: number[], p: number): number {
   return Math.round(sorted[idx] * 100) / 100;
 }
 
-function runMethod(db: KernoDB, method: EvalMethodName, workspaceId: string, query: string): RetrievalOutput {
+function runMethod(db: KotoHubDB, method: EvalMethodName, workspaceId: string, query: string): RetrievalOutput {
   switch (method) {
     case 'flat_bm25':
       return db.searchFlatBM25(workspaceId, query, 4);
@@ -230,7 +230,7 @@ const METHOD_LABELS: Record<EvalMethodName, string> = {
   ontology_graphrag: 'Ontology GraphRAG (Hybrid + Recursive CTE)',
 };
 
-export function runBenchmarkSuite(db: KernoDB): BenchmarkReport {
+export function runBenchmarkSuite(db: KotoHubDB): BenchmarkReport {
   const methods: EvalMethodName[] = ['flat_bm25', 'flat_vector', 'flat_hybrid', 'ontology_graphrag'];
 
   const acc: Record<
