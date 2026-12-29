@@ -162,3 +162,67 @@ export function parseWikiLinks(markdown: string): ParsedWikiLink[] {
   }
   return results;
 }
+
+export interface ParsedQuickCapture {
+  type: 'signal' | 'decision' | 'issue' | 'entity' | 'outcome';
+  title: string;
+  priority: 'urgent' | 'high' | 'medium' | 'low';
+  tags: string[];
+  mentions: string[];
+}
+
+const CAPTURE_PREFIXES: { regex: RegExp; type: ParsedQuickCapture['type'] }[] = [
+  { regex: /^(?:할\s*일|이슈|작업|todo|task|issue)\s*[:：]\s*/i, type: 'issue' },
+  { regex: /^(?:결정|의사결정|가설|방침|dec|decision)\s*[:：]\s*/i, type: 'decision' },
+  { regex: /^(?:목표|성과|지표|kpi|out|outcome)\s*[:：]\s*/i, type: 'outcome' },
+  { regex: /^(?:대상|기업|고객|거래처|시스템|ent|entity)\s*[:：]\s*/i, type: 'entity' },
+  { regex: /^(?:메모|노트|sig|signal|note)\s*[:：]\s*/i, type: 'signal' },
+];
+
+/**
+ * Parses a single-line quick capture string such as:
+ *   "할일: 면접 질문 정리 @토스 #면접 !긴급"
+ */
+export function parseQuickCapture(rawInput: string): ParsedQuickCapture {
+  let text = rawInput.trim();
+  let type: ParsedQuickCapture['type'] = 'signal';
+  let priority: ParsedQuickCapture['priority'] = 'medium';
+
+  for (const p of CAPTURE_PREFIXES) {
+    if (p.regex.test(text)) {
+      type = p.type;
+      text = text.replace(p.regex, '').trim();
+      break;
+    }
+  }
+
+  // Extract !priority tokens
+  const prioRegex = /(?:^|\s)!(긴급|urgent|p0|높음|high|p1|보통|medium|낮음|low)(?=\s|$)/gi;
+  text = text.replace(prioRegex, (_, pToken: string) => {
+    const low = pToken.toLowerCase();
+    if (low === '긴급' || low === 'urgent' || low === 'p0') priority = 'urgent';
+    else if (low === '높음' || low === 'high' || low === 'p1') priority = 'high';
+    else if (low === '낮음' || low === 'low') priority = 'low';
+    else priority = 'medium';
+    return ' ';
+  });
+
+  // Extract #tags
+  const tags: string[] = [];
+  const tagRegex = /(?:^|\s)#([\p{L}\p{N}_-]+)/gu;
+  text = text.replace(tagRegex, (_, tag: string) => {
+    if (tag && !tags.includes(tag)) tags.push(tag);
+    return ' ';
+  });
+
+  // Extract @mentions
+  const mentions: string[] = [];
+  const mentionRegex = /(?:^|\s)@([\p{L}\p{N}_.-]+)/gu;
+  text = text.replace(mentionRegex, (_, mention: string) => {
+    if (mention && !mentions.includes(mention)) mentions.push(mention);
+    return ' ';
+  });
+
+  const cleanTitle = text.replace(/\s+/g, ' ').trim() || rawInput.trim();
+  return { type, title: cleanTitle, priority, tags, mentions };
+}

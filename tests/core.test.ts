@@ -150,4 +150,40 @@ describe('KotoHubDB SQLite-WASM Property Graph Core', () => {
     expect(latestEvents.some((ev) => ev.actor === 'dongchul' && ev.reason === 'Weekly PO review approval')).toBe(true);
     db.close();
   });
+
+  it('parses single-line quick capture with prefix, priority, #tags, and @mentions (matching existing or creating new Entity)', async () => {
+    const db = await KotoHubDB.open();
+    db.upsertWorkspaceRecord('personal', '내 공간', 'blank');
+    const existingEnt = db.upsertNode({
+      workspaceId: 'personal',
+      id: 'ENT-01',
+      type: 'entity',
+      title: '토스 (FDE · AIOC)',
+    });
+
+    // 1. Match existing entity via partial @mention + prefix + #tags + !priority
+    const res1 = db.quickCapture('personal', '할일: 면접 질문 정리 @토스 #면접 #이직 !긴급');
+    expect(res1.node.type).toBe('issue');
+    expect(res1.node.title).toBe('면접 질문 정리');
+    expect(res1.node.priority).toBe('urgent');
+    expect(res1.node.tags).toEqual(['면접', '이직']);
+    expect(res1.linkedNodes.map((n) => n.id)).toEqual([existingEnt.id]);
+    expect(res1.createdEntities.length).toBe(0);
+
+    // 2. Auto-create new Entity when @mention does not exist yet
+    const res2 = db.quickCapture('personal', '결정: 신규 파트너 우선 검토 @채널톡 #일본');
+    expect(res2.node.type).toBe('decision');
+    expect(res2.node.title).toBe('신규 파트너 우선 검토');
+    expect(res2.createdEntities.length).toBe(1);
+    expect(res2.createdEntities[0].title).toBe('채널톡');
+
+    const edges = db.listEdges('personal');
+    expect(edges.some((e) => e.sourceId === res1.node.id && e.targetId === 'ENT-01' && e.relation === 'targets')).toBe(true);
+    expect(
+      edges.some(
+        (e) => e.sourceId === res2.node.id && e.targetId === res2.createdEntities[0].id && e.relation === 'targets',
+      ),
+    ).toBe(true);
+    db.close();
+  });
 });

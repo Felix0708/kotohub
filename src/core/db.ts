@@ -4,6 +4,7 @@ import {
   cosineSimilarity,
   embedText,
   estimateTokens,
+  parseQuickCapture,
   parseWikiLinks,
   toFtsTokens,
   tokenizeMultilingual,
@@ -431,6 +432,84 @@ export class KotoHubDB {
     }
 
     return node;
+  }
+
+  /**
+   * Single-line quick capture: parses prefix (`할일:`, `결정:`, `목표:`, `대상:`, `메모:`),
+   * `#tags`, `!priority`, and `@mentions` (matching existing nodes or creating a new Entity),
+   * and links them automatically in SQLite.
+   */
+  quickCapture(
+    workspaceId: string,
+    rawInput: string,
+    actor = 'user',
+  ): {
+    node: OntologyNode;
+    linkedNodes: OntologyNode[];
+    createdEntities: OntologyNode[];
+  } {
+    const parsed = parseQuickCapture(rawInput);
+    const existing = this.listNodes(workspaceId);
+
+    const node = this.upsertNode({
+      workspaceId,
+      type: parsed.type,
+      title: parsed.title,
+      body: '',
+      priority: parsed.priority,
+      tags: parsed.tags,
+      actor,
+      reason: `Quick capture: ${rawInput.trim().slice(0, 80)}`,
+      syncWikiLinks: false,
+    });
+
+    const linkedNodes: OntologyNode[] = [];
+    const createdEntities: OntologyNode[] = [];
+
+    for (const mention of parsed.mentions) {
+      const q = mention.toLowerCase();
+      // Prefer exact ID -> exact title -> partial title match (entity/decision prioritized)
+      let target =
+        existing.find((n) => n.id.toLowerCase() === q) ??
+        existing.find((n) => n.title.toLowerCase() === q) ??
+        existing
+          .filter((n) => n.title.toLowerCase().includes(q))
+          .sort((a, b) => {
+            const rank = (t: NodeType) => (t === 'entity' ? 0 : t === 'decision' ? 1 : 2);
+            return rank(a.type) - rank(b.type);
+          })[0];
+
+      if (!target) {
+        target = this.upsertNode({
+          workspaceId,
+          type: 'entity',
+          title: mention,
+          body: '',
+          tags: [],
+          actor,
+          reason: `Auto-created from @${mention} in quick capture`,
+          syncWikiLinks: false,
+        });
+        existing.push(target);
+        createdEntities.push(target);
+      }
+
+      if (target.id !== node.id) {
+        const relation = defaultRelationForTypes(node.type, target.type);
+        this.addEdge({
+          workspaceId,
+          sourceId: node.id,
+          targetId: target.id,
+          relation,
+          note: `Quick capture @${mention}`,
+          actor,
+          reason: `Linked via quick capture @${mention}`,
+        });
+        linkedNodes.push(target);
+      }
+    }
+
+    return { node, linkedNodes, createdEntities };
   }
 
   deleteNode(workspaceId: string, id: string, actor = 'user', reason = 'Deleted node'): boolean {

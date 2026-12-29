@@ -32,7 +32,7 @@ import {
 } from 'lucide-react';
 import { KotoHubDB } from '../core/db.js';
 import { seedAllPresets, seedWorkspace, WORKSPACE_PRESETS } from '../core/presets.js';
-import { parseWikiLinks } from '../core/text.js';
+import { parseQuickCapture, parseWikiLinks } from '../core/text.js';
 import type {
   AuditEvent,
   ComparisonResult,
@@ -304,6 +304,10 @@ export const App: React.FC = () => {
   // Edge Linker Form
   const [newEdgeTarget, setNewEdgeTarget] = useState('');
   const [newEdgeRel, setNewEdgeRel] = useState<RelationType>('supports');
+
+  // Quick Capture Bar (Home)
+  const [quickInput, setQuickInput] = useState('');
+  const quickInputRef = useRef<HTMLInputElement | null>(null);
 
   // Toast
   const [toast, setToast] = useState<string | null>(null);
@@ -629,6 +633,20 @@ export const App: React.FC = () => {
   }, [activeTab, ready, workspaceId, askQuery, currentTemplateId, benchmark, runIsolatedBenchmark]);
 
   // Mutations
+  const handleQuickCaptureSubmit = async () => {
+    const db = dbRef.current;
+    const raw = quickInput.trim();
+    if (!db || !raw) return;
+    const res = db.quickCapture(workspaceId, raw, 'user');
+    setQuickInput('');
+    setSelectedId(res.node.id);
+    await persistAndRefresh(true);
+    const linkSummary =
+      res.linkedNodes.length > 0 ? ` · ${res.linkedNodes.map((n) => n.title.slice(0, 12)).join(', ')} 연결` : '';
+    const tagSummary = res.node.tags.length > 0 ? ` · ${res.node.tags.map((t) => `#${t}`).join(' ')}` : '';
+    showToast(`${TYPE_INFO[res.node.type].shortKo}(${res.node.id}) 저장${linkSummary}${tagSummary}`);
+  };
+
   const handleCreateNode = async (
     type: NodeType,
     linkFrom?: { sourceId: string; relation: RelationType },
@@ -1017,6 +1035,14 @@ export const App: React.FC = () => {
   const incomingEdges = selectedNode ? edges.filter((e) => e.targetId === selectedNode.id) : [];
   const outgoingEdges = selectedNode ? edges.filter((e) => e.sourceId === selectedNode.id) : [];
   const ollamaInfo = localProviders.find((p) => p.id === 'ollama');
+  const quickParsed = useMemo(
+    () => (quickInput.trim() ? parseQuickCapture(quickInput) : null),
+    [quickInput],
+  );
+  const activeMentionQuery = useMemo(() => {
+    const m = quickInput.match(/(?:^|\s)@([\p{L}\p{N}_.-]*)$/u);
+    return m ? m[1] : null;
+  }, [quickInput]);
 
   return (
     <div className={`${isDark ? 'dark' : ''} flex h-screen flex-col overflow-hidden break-keep transition-colors ${surfaceCanvas}`}>
@@ -1377,6 +1403,139 @@ export const App: React.FC = () => {
                       <GitBranch className="h-3.5 w-3.5" /> 연결 지도 보기
                     </button>
                   </div>
+                </div>
+
+                {/* 1-Line Quick Capture Bar */}
+                <div className={`rounded-2xl border p-3.5 transition focus-within:border-indigo-400 ${surfaceCard}`}>
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-300">
+                      <Plus className="h-4 w-4" />
+                    </div>
+                    <input
+                      ref={quickInputRef}
+                      aria-label="한 줄 빠른 기록"
+                      value={quickInput}
+                      onChange={(e) => setQuickInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                          e.preventDefault();
+                          void handleQuickCaptureSubmit();
+                        }
+                      }}
+                      placeholder="한 줄로 바로 기록: 예) 할일: 면접 질문 정리 @토스 #면접 !긴급"
+                      className="flex-1 bg-transparent text-sm outline-none placeholder:text-stone-400 dark:placeholder:text-slate-500"
+                    />
+                    <button
+                      type="button"
+                      disabled={!quickInput.trim()}
+                      onClick={() => void handleQuickCaptureSubmit()}
+                      className="shrink-0 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-35"
+                    >
+                      기록 ↵
+                    </button>
+                  </div>
+
+                  {/* Quick prefix helpers OR live parsed preview */}
+                  {quickParsed ? (
+                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-black/5 pt-2.5 text-[11px] dark:border-white/5">
+                      <span
+                        className={`rounded-md border px-2 py-0.5 font-semibold ${
+                          isDark ? TYPE_INFO[quickParsed.type].pillDark : TYPE_INFO[quickParsed.type].pillLight
+                        }`}
+                      >
+                        {TYPE_INFO[quickParsed.type].shortKo}
+                      </span>
+                      {quickParsed.priority !== 'medium' && (
+                        <span className="rounded-md bg-rose-500/15 px-2 py-0.5 font-semibold text-rose-600 dark:text-rose-300">
+                          우선순위: {PRIORITY_KO[quickParsed.priority]}
+                        </span>
+                      )}
+                      {quickParsed.mentions.map((m) => {
+                        const matched = nodes.find(
+                          (n) => n.id.toLowerCase() === m.toLowerCase() || n.title.toLowerCase().includes(m.toLowerCase()),
+                        );
+                        return (
+                          <span
+                            key={m}
+                            className="rounded-md bg-teal-500/15 px-2 py-0.5 font-medium text-teal-700 dark:text-teal-300"
+                          >
+                            @{m} → {matched ? `${matched.title.slice(0, 14)} 연결` : '새 대상 자동 생성'}
+                          </span>
+                        );
+                      })}
+                      {quickParsed.tags.map((t) => (
+                        <span
+                          key={t}
+                          className={`rounded-md px-2 py-0.5 font-medium ${
+                            isDark ? 'bg-white/10 text-slate-300' : 'bg-stone-100 text-stone-700'
+                          }`}
+                        >
+                          #{t}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-9 text-[11px]">
+                      <span className={textMuted}>빠른 접두어:</span>
+                      {[
+                        { label: '할일:', hint: '할 일 카드' },
+                        { label: '결정:', hint: '의사결정' },
+                        { label: '목표:', hint: '목표 KPI' },
+                      ].map((chip) => (
+                        <button
+                          key={chip.label}
+                          type="button"
+                          onClick={() => {
+                            setQuickInput(`${chip.label} `);
+                            quickInputRef.current?.focus();
+                          }}
+                          className={`rounded-lg border px-2 py-0.5 font-medium transition ${
+                            isDark
+                              ? 'border-white/10 text-slate-300 hover:bg-white/5'
+                              : 'border-[#E6E2D8] bg-[#FAF9F6] text-stone-600 hover:bg-[#F0EDE6]'
+                          }`}
+                        >
+                          {chip.label}
+                        </button>
+                      ))}
+                      <span className={`ml-1 ${textMuted}`}>· @대상 자동 연결 · #태그 · !긴급</span>
+                    </div>
+                  )}
+
+                  {/* Inline @mention autocomplete chips when typing @ */}
+                  {activeMentionQuery !== null && nodes.length > 0 && (
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-9 text-[11px]">
+                      <span className={textMuted}>연결 추천:</span>
+                      {nodes
+                        .filter((n) => {
+                          if (!activeMentionQuery) return n.type === 'entity' || n.type === 'decision';
+                          return (
+                            n.title.toLowerCase().includes(activeMentionQuery.toLowerCase()) ||
+                            n.id.toLowerCase().includes(activeMentionQuery.toLowerCase())
+                          );
+                        })
+                        .slice(0, 6)
+                        .map((n) => {
+                          const token = n.title.split(/[\s(]/)[0] || n.id;
+                          return (
+                            <button
+                              key={n.id}
+                              type="button"
+                              onClick={() => {
+                                setQuickInput((prev) =>
+                                  prev.replace(/@([\p{L}\p{N}_.-]*)$/u, `@${token} `),
+                                );
+                                quickInputRef.current?.focus();
+                              }}
+                              className="inline-flex items-center gap-1 rounded-full bg-indigo-500/10 px-2.5 py-0.5 font-medium text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300"
+                            >
+                              <span className={`h-1.5 w-1.5 rounded-full ${TYPE_INFO[n.type].dot}`} />
+                              {n.title.slice(0, 16)}
+                            </button>
+                          );
+                        })}
+                    </div>
+                  )}
                 </div>
 
                 {/* 4 Clean Summary Cards */}
