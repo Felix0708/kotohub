@@ -1007,6 +1007,15 @@ export const App: React.FC = () => {
       .slice(0, 12);
   }, [nodes, cmdQuery]);
 
+  const quickParsed = useMemo(
+    () => (quickInput.trim() ? parseQuickCapture(quickInput) : null),
+    [quickInput],
+  );
+  const activeMentionQuery = useMemo(() => {
+    const m = quickInput.match(/(?:^|\s)@([\p{L}\p{N}_.-]*)$/u);
+    return m ? m[1] : null;
+  }, [quickInput]);
+
   if (!ready) {
     return (
       <div className="flex h-screen items-center justify-center bg-[#F8F7F4] text-sm text-stone-500">
@@ -1035,14 +1044,6 @@ export const App: React.FC = () => {
   const incomingEdges = selectedNode ? edges.filter((e) => e.targetId === selectedNode.id) : [];
   const outgoingEdges = selectedNode ? edges.filter((e) => e.sourceId === selectedNode.id) : [];
   const ollamaInfo = localProviders.find((p) => p.id === 'ollama');
-  const quickParsed = useMemo(
-    () => (quickInput.trim() ? parseQuickCapture(quickInput) : null),
-    [quickInput],
-  );
-  const activeMentionQuery = useMemo(() => {
-    const m = quickInput.match(/(?:^|\s)@([\p{L}\p{N}_.-]*)$/u);
-    return m ? m[1] : null;
-  }, [quickInput]);
 
   return (
     <div className={`${isDark ? 'dark' : ''} flex h-screen flex-col overflow-hidden break-keep transition-colors ${surfaceCanvas}`}>
