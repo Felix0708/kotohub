@@ -186,4 +186,63 @@ describe('KotoHubDB SQLite-WASM Property Graph Core', () => {
     ).toBe(true);
     db.close();
   });
+
+  it('indexes 1-line task resolutions in FTS5/Vector search, recommends similar past resolutions, and preserves them on vault roundtrip', async () => {
+    const db = await KotoHubDB.open();
+    db.upsertWorkspaceRecord('ops', '운영', 'blank');
+
+    const ent = db.upsertNode({ workspaceId: 'ops', id: 'ENT-01', type: 'entity', title: '결제 API 게이트웨이' });
+    const resolved = db.upsertNode({
+      workspaceId: 'ops',
+      id: 'ISS-01',
+      type: 'issue',
+      title: '결제 API 타임아웃 간헐적 발생',
+      status: 'done',
+      tags: ['결제', '장애'],
+      meta: {
+        resolution: '커넥션 풀 상한을 50으로 상향하고 재시도 백오프 적용 후 타임아웃 0건',
+        resolvedAt: '2027-01-01T10:00:00.000Z',
+      },
+    });
+    db.upsertNode({
+      workspaceId: 'ops',
+      id: 'ISS-02',
+      type: 'issue',
+      title: '사무실 의자 교체 요청',
+      status: 'done',
+      tags: ['총무'],
+      meta: { resolution: '총무팀 구매 완료' },
+    });
+    const active = db.upsertNode({
+      workspaceId: 'ops',
+      id: 'ISS-03',
+      type: 'issue',
+      title: '결제 API 타임아웃 재발 조사',
+      status: 'in_progress',
+      tags: ['결제'],
+    });
+    db.addEdge({ workspaceId: 'ops', sourceId: resolved.id, targetId: ent.id, relation: 'targets' });
+    db.addEdge({ workspaceId: 'ops', sourceId: active.id, targetId: ent.id, relation: 'targets' });
+
+    // 1. Resolution text itself is searchable via existing Hybrid (FTS5 + Vector) engine
+    const search = db.searchHybrid('ops', '커넥션 풀 백오프', 3);
+    expect(search.hits.map((h) => h.node.id)).toContain('ISS-01');
+
+    // 2. Similar resolutions recommender surfaces ISS-01 first and excludes unrelated ISS-02
+    const recs = db.findSimilarResolutions('ops', active.id, 3);
+    expect(recs.length).toBeGreaterThanOrEqual(1);
+    expect(recs[0].node.id).toBe('ISS-01');
+    expect(recs[0].resolution).toContain('커넥션 풀');
+    expect(recs.some((r) => r.node.id === 'ISS-02')).toBe(false);
+
+    // 3. Obsidian markdown vault export/import preserves meta.resolution
+    const exported = db.exportObsidianVault('ops');
+    const db2 = await KotoHubDB.open();
+    db2.importObsidianVault('ops-re', exported);
+    const restored = db2.getNode('ops-re', 'ISS-01');
+    expect(restored?.meta.resolution).toBe(resolved.meta.resolution);
+
+    db.close();
+    db2.close();
+  });
 });

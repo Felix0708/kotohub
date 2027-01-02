@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronRight,
   Command,
+  Copy,
   Cpu,
   Database,
   Download,
@@ -15,6 +16,7 @@ import {
   GitBranch,
   HardDrive,
   Home,
+  Lightbulb,
   Link2,
   Loader2,
   Moon,
@@ -244,7 +246,9 @@ export const App: React.FC = () => {
   const [noteMode, setNoteMode] = useState<'edit' | 'preview'>('edit');
   const [tagDraft, setTagDraft] = useState('');
   const [wikiSuggest, setWikiSuggest] = useState<{ start: number; end: number; query: string } | null>(null);
-  const [taskViewMode, setTaskViewMode] = useState<'board' | 'list'>('board');
+  const [taskViewMode, setTaskViewMode] = useState<'board' | 'list' | 'resolutions'>('board');
+  const [resolveModal, setResolveModal] = useState<{ nodeId: string; reason: string } | null>(null);
+  const [resolveDraft, setResolveDraft] = useState('');
   const [draggedIssueId, setDraggedIssueId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
   const [mapViewMode, setMapViewMode] = useState<'network' | 'flow'>('network');
@@ -678,7 +682,7 @@ export const App: React.FC = () => {
 
   const handleUpdateNode = async (
     id: string,
-    patch: Partial<Pick<OntologyNode, 'title' | 'body' | 'status' | 'priority' | 'confidence' | 'tags'>>,
+    patch: Partial<Pick<OntologyNode, 'title' | 'body' | 'status' | 'priority' | 'confidence' | 'tags' | 'meta'>>,
     reason = '내용 수정',
     immediate = true,
   ) => {
@@ -695,6 +699,7 @@ export const App: React.FC = () => {
       priority: patch.priority ?? curr.priority,
       confidence: patch.confidence ?? curr.confidence,
       tags: patch.tags ?? curr.tags,
+      meta: patch.meta ? { ...curr.meta, ...patch.meta } : curr.meta,
       reason,
       syncWikiLinks: patch.body !== undefined,
     });
@@ -702,6 +707,62 @@ export const App: React.FC = () => {
       setImpactReport(db.analyzeImpact(workspaceId, id, 4));
     }
     await persistAndRefresh(immediate);
+  };
+
+  const handleStatusChange = (id: string, nextStatus: string, reason = '상태 변경') => {
+    const curr = nodesMap.get(id);
+    if (!curr || curr.status === nextStatus) return;
+    if (curr.type === 'issue' && curr.status !== 'done' && nextStatus === 'done') {
+      setResolveDraft(typeof curr.meta.resolution === 'string' ? curr.meta.resolution : '');
+      setResolveModal({ nodeId: id, reason });
+      return;
+    }
+    void handleUpdateNode(id, { status: nextStatus }, reason, true);
+    if (reason.startsWith('보드 드래그')) {
+      showToast(`${id} → '${STATUS_KO[nextStatus] || nextStatus}'로 이동했어요`);
+    }
+  };
+
+  const handleConfirmResolve = async (saveNote: boolean) => {
+    if (!resolveModal) return;
+    const target = nodesMap.get(resolveModal.nodeId);
+    if (!target) {
+      setResolveModal(null);
+      return;
+    }
+    const note = saveNote ? resolveDraft.trim() : '';
+    const nextMeta: Record<string, string | number | boolean> = {
+      ...target.meta,
+      resolvedAt: new Date().toISOString(),
+    };
+    if (note) {
+      nextMeta.resolution = note;
+    }
+    const reason = note ? `완료 기록: ${note.slice(0, 60)}` : resolveModal.reason;
+    setResolveModal(null);
+    setResolveDraft('');
+    await handleUpdateNode(target.id, { status: 'done', meta: nextMeta }, reason, true);
+    showToast(note ? `${target.id} 완료 · 해결 방법 한 줄이 지식화됐어요` : `${target.id} 완료 처리했어요`);
+  };
+
+  const handleCopyResolutionsMarkdown = async (resolvedList: OntologyNode[]) => {
+    if (resolvedList.length === 0) return;
+    const md = [
+      `# ${currentWorkspace?.name ?? workspaceId} — 해결 방법 · 결과 기록 (${resolvedList.length}건)`,
+      '',
+      ...resolvedList.map((n) => {
+        const res = String(n.meta.resolution ?? '').trim();
+        const date = typeof n.meta.resolvedAt === 'string' ? n.meta.resolvedAt.slice(0, 10) : n.updatedAt.slice(0, 10);
+        const tags = n.tags.length > 0 ? ` (${n.tags.map((t) => `#${t}`).join(' ')})` : '';
+        return `- **[${n.id}] ${n.title}**${tags} _(${date})_\n  - 해결/결과: ${res}`;
+      }),
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(md);
+      showToast(`해결 기록 ${resolvedList.length}건을 마크다운으로 복사했어요`);
+    } catch {
+      showToast('클립보드 복사에 실패했어요');
+    }
   };
 
   const handleDeleteNode = async (id: string) => {
@@ -1016,6 +1077,12 @@ export const App: React.FC = () => {
     return m ? m[1] : null;
   }, [quickInput]);
 
+  const similarResolutions = useMemo(() => {
+    const db = dbRef.current;
+    if (!db || !ready || !selectedNode || selectedNode.type !== 'issue') return [];
+    return db.findSimilarResolutions(workspaceId, selectedNode.id, 3);
+  }, [ready, workspaceId, selectedNode, tick]);
+
   if (!ready) {
     return (
       <div className="flex h-screen items-center justify-center bg-[#F8F7F4] text-sm text-stone-500">
@@ -1040,6 +1107,9 @@ export const App: React.FC = () => {
   const currentPreset = WORKSPACE_PRESETS.find((p) => p.id === currentTemplateId) ?? WORKSPACE_PRESETS[3];
   const issueNodes = nodes.filter((n) => n.type === 'issue');
   const activeIssues = issueNodes.filter((n) => n.status !== 'done');
+  const resolvedIssues = issueNodes
+    .filter((n) => typeof n.meta.resolution === 'string' && n.meta.resolution.trim().length > 0)
+    .sort((a, b) => String(b.meta.resolvedAt ?? b.updatedAt).localeCompare(String(a.meta.resolvedAt ?? a.updatedAt)));
   const filteredNotes = noteTypeFilter === 'all' ? nodes : nodes.filter((n) => n.type === noteTypeFilter);
   const incomingEdges = selectedNode ? edges.filter((e) => e.targetId === selectedNode.id) : [];
   const outgoingEdges = selectedNode ? edges.filter((e) => e.sourceId === selectedNode.id) : [];
@@ -1855,7 +1925,7 @@ export const App: React.FC = () => {
                         <select
                           aria-label="상태"
                           value={selectedNode.status}
-                          onChange={(e) => handleUpdateNode(selectedNode.id, { status: e.target.value }, '상태 변경')}
+                          onChange={(e) => handleStatusChange(selectedNode.id, e.target.value, '상태 변경')}
                           className={`rounded-lg border px-2.5 py-1 text-xs font-medium ${inputBg}`}
                         >
                           {Object.entries(STATUS_KO).map(([k, v]) => (
@@ -2003,6 +2073,121 @@ export const App: React.FC = () => {
                             </button>
                           </div>
                         </div>
+
+                        {/* Resolution / Outcome 1-Line Note (for completed or resolved issues) */}
+                        {selectedNode.type === 'issue' &&
+                          (selectedNode.status === 'done' ||
+                            (typeof selectedNode.meta.resolution === 'string' &&
+                              selectedNode.meta.resolution.trim().length > 0)) && (
+                            <div
+                              className={`mt-3 rounded-2xl border p-3.5 ${
+                                isDark
+                                  ? 'border-emerald-500/30 bg-emerald-500/10'
+                                  : 'border-emerald-200 bg-emerald-50/70'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                  해결 방법 · 결과 한 줄
+                                </span>
+                                {typeof selectedNode.meta.resolvedAt === 'string' && (
+                                  <span className="text-[10px] text-emerald-700/70 dark:text-emerald-300/70">
+                                    {selectedNode.meta.resolvedAt.slice(0, 10)} 기록
+                                  </span>
+                                )}
+                              </div>
+                              <input
+                                aria-label="해결 방법 한 줄"
+                                value={typeof selectedNode.meta.resolution === 'string' ? selectedNode.meta.resolution : ''}
+                                onChange={(e) =>
+                                  handleUpdateNode(
+                                    selectedNode.id,
+                                    {
+                                      meta: {
+                                        resolution: e.target.value,
+                                        resolvedAt:
+                                          typeof selectedNode.meta.resolvedAt === 'string'
+                                            ? selectedNode.meta.resolvedAt
+                                            : new Date().toISOString(),
+                                      },
+                                    },
+                                    '해결 방법 수정',
+                                    false,
+                                  )
+                                }
+                                placeholder="어떻게 해결했는지 / 결과를 한 줄로 남기면 비슷한 이슈에서 자동 추천돼요"
+                                className={`mt-2 w-full rounded-xl border px-3 py-2 text-xs outline-none focus:border-emerald-500 ${
+                                  isDark
+                                    ? 'border-emerald-500/20 bg-[#111318]/80 text-slate-100 placeholder:text-slate-500'
+                                    : 'border-emerald-200/80 bg-white text-[#1F1D1A] placeholder:text-stone-400'
+                                }`}
+                              />
+                            </div>
+                          )}
+
+                        {/* Similar Past Resolutions Recommendation */}
+                        {selectedNode.type === 'issue' && similarResolutions.length > 0 && (
+                          <div
+                            className={`mt-3 rounded-2xl border p-3.5 ${
+                              isDark
+                                ? 'border-amber-500/30 bg-amber-500/10'
+                                : 'border-amber-200 bg-amber-50/70'
+                            }`}
+                          >
+                            <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-200">
+                              <Lightbulb className="h-3.5 w-3.5" />
+                              비슷한 과거 해결책 ({similarResolutions.length}건)
+                            </div>
+                            <div className="mt-2 space-y-2">
+                              {similarResolutions.map((hit) => (
+                                <div
+                                  key={hit.node.id}
+                                  className={`flex items-start justify-between gap-2 rounded-xl border px-3 py-2 ${
+                                    isDark
+                                      ? 'border-white/10 bg-[#151821]/80'
+                                      : 'border-amber-200/70 bg-white/90'
+                                  }`}
+                                >
+                                  <div className="min-w-0 flex-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => setSelectedId(hit.node.id)}
+                                      className="flex items-center gap-1.5 text-left text-xs font-semibold hover:underline"
+                                    >
+                                      <span className="font-mono text-[10px] text-indigo-600 dark:text-indigo-300">
+                                        {hit.node.id}
+                                      </span>
+                                      <span className="truncate">{hit.node.title}</span>
+                                    </button>
+                                    <div className="mt-1 text-xs text-emerald-700 dark:text-emerald-300">
+                                      ✓ {hit.resolution}
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const line = `- 과거 해결 참고 ([[${hit.node.id}]]): ${hit.resolution}`;
+                                      const nextBody = selectedNode.body.trim()
+                                        ? `${selectedNode.body.trimEnd()}\n${line}`
+                                        : line;
+                                      void handleUpdateNode(
+                                        selectedNode.id,
+                                        { body: nextBody },
+                                        `${hit.node.id} 해결책 참고 추가`,
+                                        true,
+                                      );
+                                      showToast(`${hit.node.id} 해결책을 본문에 추가했어요`);
+                                    }}
+                                    className="shrink-0 rounded-lg border border-amber-500/30 px-2 py-1 text-[10px] font-semibold text-amber-800 hover:bg-amber-500/15 dark:text-amber-200"
+                                  >
+                                    본문에 참고
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
 
                         {noteMode === 'edit' ? (
                           <div className="relative mt-3">
@@ -2257,6 +2442,18 @@ export const App: React.FC = () => {
                     >
                       리스트
                     </button>
+                    <button
+                      onClick={() => setTaskViewMode('resolutions')}
+                      className={`rounded-lg px-3 py-1 font-medium ${
+                        taskViewMode === 'resolutions'
+                          ? isDark
+                            ? 'bg-white/10 text-white'
+                            : 'bg-white shadow-xs'
+                          : textMuted
+                      }`}
+                    >
+                      해결 기록 ({resolvedIssues.length})
+                    </button>
                   </div>
                   <button
                     onClick={() => handleCreateNode('issue')}
@@ -2290,8 +2487,7 @@ export const App: React.FC = () => {
                           if (issueId) {
                             const target = nodesMap.get(issueId);
                             if (target && target.status !== col) {
-                              void handleUpdateNode(issueId, { status: col }, `보드 드래그 이동 (${STATUS_KO[col]})`, true);
-                              showToast(`${issueId} → '${STATUS_KO[col]}'로 이동했어요`);
+                              handleStatusChange(issueId, col, `보드 드래그 이동 (${STATUS_KO[col]})`);
                             }
                           }
                         }}
@@ -2356,6 +2552,14 @@ export const App: React.FC = () => {
                                   </span>
                                 </div>
                                 <div className="mt-1.5 text-[13px] font-semibold leading-snug">{iss.title}</div>
+                                {typeof iss.meta.resolution === 'string' && iss.meta.resolution.trim() && (
+                                  <div
+                                    className="mt-2 line-clamp-2 rounded-lg bg-emerald-500/10 px-2 py-1 text-[11px] leading-snug text-emerald-700 dark:text-emerald-300"
+                                    title={iss.meta.resolution}
+                                  >
+                                    ✓ {iss.meta.resolution}
+                                  </div>
+                                )}
 
                                 <div className="mt-2.5 flex flex-wrap gap-1.5">
                                   {parents.length > 0 ? (
@@ -2392,7 +2596,7 @@ export const App: React.FC = () => {
                                   <select
                                     aria-label={`${iss.id} 상태 변경`}
                                     value={iss.status}
-                                    onChange={(e) => handleUpdateNode(iss.id, { status: e.target.value }, '보드에서 상태 변경')}
+                                    onChange={(e) => handleStatusChange(iss.id, e.target.value, '보드에서 상태 변경')}
                                     className={`rounded-lg border px-2 py-0.5 text-[11px] ${inputBg}`}
                                   >
                                     {ISSUE_COLUMNS.map((s) => (
@@ -2416,7 +2620,7 @@ export const App: React.FC = () => {
                     );
                   })}
                 </div>
-              ) : (
+              ) : taskViewMode === 'list' ? (
                 <div className={`flex-1 overflow-auto rounded-2xl border ${surfaceCard}`}>
                   <table className="w-full text-left text-xs">
                     <thead className={`border-b ${isDark ? 'border-white/10' : 'border-[#EAE7DF]'} ${textMuted}`}>
@@ -2435,14 +2639,29 @@ export const App: React.FC = () => {
                         return (
                           <tr key={iss.id} className="hover:bg-black/[0.02] dark:hover:bg-white/[0.02]">
                             <td className="px-4 py-3 font-mono font-semibold text-indigo-600 dark:text-indigo-300">
-                              {iss.id}
+                              <button
+                                onClick={() => {
+                                  setSelectedId(iss.id);
+                                  setActiveTab('notes');
+                                }}
+                                className="hover:underline"
+                              >
+                                {iss.id}
+                              </button>
                             </td>
-                            <td className="px-4 py-3 font-medium">{iss.title}</td>
+                            <td className="px-4 py-3">
+                              <div className="font-medium">{iss.title}</div>
+                              {typeof iss.meta.resolution === 'string' && iss.meta.resolution.trim() && (
+                                <div className="mt-0.5 text-[11px] text-emerald-700 dark:text-emerald-300">
+                                  ✓ {iss.meta.resolution}
+                                </div>
+                              )}
+                            </td>
                             <td className="px-4 py-3">
                               <select
                                 aria-label={`${iss.id} 상태`}
                                 value={iss.status}
-                                onChange={(e) => handleUpdateNode(iss.id, { status: e.target.value })}
+                                onChange={(e) => handleStatusChange(iss.id, e.target.value, '리스트에서 상태 변경')}
                                 className={`rounded-lg border px-2 py-1 text-xs ${inputBg}`}
                               >
                                 {ISSUE_COLUMNS.map((s) => (
@@ -2473,6 +2692,75 @@ export const App: React.FC = () => {
                       })}
                     </tbody>
                   </table>
+                </div>
+              ) : (
+                <div className={`flex min-h-0 flex-1 flex-col rounded-2xl border p-5 ${surfaceCard}`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
+                    <div>
+                      <div className="flex items-center gap-1.5 text-sm font-bold">
+                        <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                        쌓인 해결 방법 · 결과 ({resolvedIssues.length}건)
+                      </div>
+                      <p className={`mt-0.5 text-xs ${textMuted}`}>
+                        할 일을 완료할 때 남긴 한 줄 기록이 자동으로 모여 비슷한 이슈에서 추천되고, 이력서·회고에 바로 복사할 수 있어요.
+                      </p>
+                    </div>
+                    {resolvedIssues.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyResolutionsMarkdown(resolvedIssues)}
+                        className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                      >
+                        <Copy className="h-3.5 w-3.5" /> 마크다운 전체 복사
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex-1 space-y-2.5 overflow-y-auto pt-1">
+                    {resolvedIssues.map((iss) => (
+                      <div
+                        key={iss.id}
+                        className={`rounded-xl border p-3.5 ${
+                          isDark ? 'border-white/10 bg-[#151821]' : 'border-[#ECE9E2] bg-[#FAF9F6]'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedId(iss.id);
+                              setActiveTab('notes');
+                            }}
+                            className="flex items-center gap-2 text-left text-xs font-semibold hover:underline"
+                          >
+                            <span className="font-mono text-indigo-600 dark:text-indigo-300">{iss.id}</span>
+                            <span>{iss.title}</span>
+                          </button>
+                          <span className={`text-[11px] ${textMuted}`}>
+                            {typeof iss.meta.resolvedAt === 'string'
+                              ? iss.meta.resolvedAt.slice(0, 10)
+                              : iss.updatedAt.slice(0, 10)}
+                          </span>
+                        </div>
+                        <div className="mt-2 rounded-lg bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-800 dark:text-emerald-200">
+                          ✓ {String(iss.meta.resolution)}
+                        </div>
+                        {iss.tags.length > 0 && (
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {iss.tags.map((t) => (
+                              <span key={t} className={`text-[10px] ${textMuted}`}>
+                                #{t}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                    {resolvedIssues.length === 0 && (
+                      <div className={`rounded-xl border border-dashed p-8 text-center text-xs ${textMuted}`}>
+                        아직 저장된 해결 기록이 없어요. 칸반 보드나 메모에서 할 일을 <strong>완료</strong>로 옮길 때 한 줄로 결과를 남겨 보세요!
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
@@ -3326,6 +3614,72 @@ export const App: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Task Completion 1-Line Resolution Modal */}
+      {resolveModal && (() => {
+        const target = nodesMap.get(resolveModal.nodeId);
+        if (!target) return null;
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+            onClick={() => setResolveModal(null)}
+          >
+            <div
+              className={`w-full max-w-md rounded-2xl border p-6 shadow-2xl ${surfaceCard}`}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="h-5 w-5 text-emerald-500" />
+                  <h3 className="text-base font-bold">완료 처리 · 해결/결과 한 줄</h3>
+                </div>
+                <button onClick={() => setResolveModal(null)} className={textMuted} aria-label="닫기">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className={`mt-2 rounded-xl border px-3 py-2 text-xs ${isDark ? 'border-white/10 bg-white/5' : 'border-[#EAE7DF] bg-[#FAF9F6]'}`}>
+                <span className="font-mono font-semibold text-indigo-600 dark:text-indigo-300">{target.id}</span>{' '}
+                <span className="font-medium">{target.title}</span>
+              </div>
+              <p className={`mt-3 text-xs ${textMuted}`}>
+                어떻게 해결했는지 또는 결과를 한 줄 남겨두면, 나중에 비슷한 할 일을 열 때 자동으로 추천해 드려요.
+              </p>
+              <input
+                autoFocus
+                aria-label="해결 방법 또는 결과 한 줄"
+                value={resolveDraft}
+                onChange={(e) => setResolveDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void handleConfirmResolve(true);
+                  } else if (e.key === 'Escape') {
+                    setResolveModal(null);
+                  }
+                }}
+                placeholder="예: 인덱스 추가 + 쿼리 튜닝으로 응답 1.2s → 180ms 단축"
+                className={`mt-2.5 w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500 ${inputBg}`}
+              />
+              <div className="mt-5 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleConfirmResolve(false)}
+                  className={`rounded-xl border px-3.5 py-1.5 text-xs font-medium ${surfaceCard}`}
+                >
+                  건너뛰고 완료
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleConfirmResolve(true)}
+                  className="rounded-xl bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                >
+                  결과 저장 &amp; 완료 ↵
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Toast */}
       {toast && (

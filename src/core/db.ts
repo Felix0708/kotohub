@@ -238,7 +238,8 @@ export class KotoHubDB {
 
   private indexNode(node: OntologyNode): void {
     const tagStr = node.tags.join(' ');
-    const fullText = `${node.id} ${node.title} ${node.body} ${tagStr}`;
+    const resStr = typeof node.meta?.resolution === 'string' ? node.meta.resolution : '';
+    const fullText = `${node.id} ${node.title} ${node.body} ${tagStr} ${resStr}`;
     const tokens = toFtsTokens(fullText);
 
     this.runSql(`DELETE FROM nodes_fts WHERE workspace_id = ? AND node_id = ?`, [
@@ -247,7 +248,7 @@ export class KotoHubDB {
     ]);
     this.runSql(
       `INSERT INTO nodes_fts (workspace_id, node_id, title, body, tags, tokens) VALUES (?, ?, ?, ?, ?, ?)`,
-      [node.workspaceId, node.id, node.title, node.body, tagStr, tokens],
+      [node.workspaceId, node.id, node.title, resStr ? `${node.body}\n${resStr}` : node.body, tagStr, tokens],
     );
 
     const vec = embedText(fullText);
@@ -1370,6 +1371,76 @@ export class KotoHubDB {
     return { createdNodes, createdEdges };
   }
 
+  /**
+   * Recommend past resolved items (nodes with meta.resolution) similar to the given node,
+   * combining existing SQLite FTS5+Vector hybrid retrieval with shared #tags and 1-hop neighbors.
+   */
+  findSimilarResolutions(
+    workspaceId: string,
+    nodeId: string,
+    limit = 3,
+  ): { node: OntologyNode; resolution: string; score: number; sharedTags: string[] }[] {
+    const target = this.getNode(workspaceId, nodeId);
+    if (!target) return [];
+
+    const candidates = this.listNodes(workspaceId).filter(
+      (n) =>
+        n.id !== nodeId &&
+        typeof n.meta.resolution === 'string' &&
+        n.meta.resolution.trim().length > 0,
+    );
+    if (candidates.length === 0) return [];
+
+    const query = `${target.title} ${target.tags.join(' ')} ${target.body.slice(0, 200)}`.trim();
+    const bm25Scores = new Map<string, number>();
+    if (query) {
+      for (const h of this.searchFlatBM25(workspaceId, query, 20).hits) {
+        bm25Scores.set(h.node.id, h.score);
+      }
+    }
+    const targetVec = query ? embedText(query) : null;
+
+    const targetTags = new Set(target.tags.map((t) => t.toLowerCase()));
+    const edges = this.listEdges(workspaceId);
+    const neighborMap = new Map<string, Set<string>>();
+    for (const e of edges) {
+      if (!neighborMap.has(e.sourceId)) neighborMap.set(e.sourceId, new Set());
+      if (!neighborMap.has(e.targetId)) neighborMap.set(e.targetId, new Set());
+      neighborMap.get(e.sourceId)!.add(e.targetId);
+      neighborMap.get(e.targetId)!.add(e.sourceId);
+    }
+    const targetNeighbors = neighborMap.get(nodeId) ?? new Set<string>();
+
+    // ponytail: in-memory scan over resolved nodes; sufficient up to thousands of workspace items
+    const scored = candidates
+      .map((cand) => {
+        const resolution = String(cand.meta.resolution).trim();
+        const bm25 = bm25Scores.get(cand.id) ?? 0;
+        const vecSim = targetVec
+          ? cosineSimilarity(
+              targetVec,
+              embedText(`${cand.title} ${cand.tags.join(' ')} ${cand.body.slice(0, 200)} ${resolution}`),
+            )
+          : 0;
+        const sharedTags = cand.tags.filter((t) => targetTags.has(t.toLowerCase()));
+        let sharedNeighbors = 0;
+        if (targetNeighbors.size > 0) {
+          for (const nb of neighborMap.get(cand.id) ?? []) {
+            if (targetNeighbors.has(nb)) sharedNeighbors += 1;
+          }
+        }
+        const hasSignal = bm25 > 0 || vecSim >= 0.22 || sharedTags.length > 0 || sharedNeighbors > 0;
+        const score = bm25 * 0.6 + vecSim * 0.5 + sharedTags.length * 0.25 + sharedNeighbors * 0.2;
+        return { node: cand, resolution, score: Math.round(score * 1000) / 1000, sharedTags, hasSignal };
+      })
+      .filter((item) => item.hasSignal)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, limit)
+      .map(({ node, resolution, score, sharedTags }) => ({ node, resolution, score, sharedTags }));
+
+    return scored;
+  }
+
   // --- OBSIDIAN MARKDOWN VAULT EXPORT / IMPORT ---
 
   exportObsidianVault(workspaceId: string): { filename: string; content: string }[] {
@@ -1379,6 +1450,9 @@ export class KotoHubDB {
     return nodes.map((n) => {
       const outEdges = edges.filter((e) => e.sourceId === n.id);
       const safeTitle = n.title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 48);
+      const resolution =
+        typeof n.meta.resolution === 'string' ? n.meta.resolution.replace(/\r?\n/g, ' ').trim() : '';
+      const resolvedAt = typeof n.meta.resolvedAt === 'string' ? n.meta.resolvedAt : '';
       const frontmatter = [
         '---',
         `id: ${n.id}`,
@@ -1387,6 +1461,8 @@ export class KotoHubDB {
         `priority: ${n.priority}`,
         `confidence: ${n.confidence}`,
         `tags: [${n.tags.join(', ')}]`,
+        ...(resolution ? [`resolution: ${resolution}`] : []),
+        ...(resolvedAt ? [`resolvedAt: ${resolvedAt}`] : []),
         '---',
       ].join('\n');
 
@@ -1453,6 +1529,10 @@ export class KotoHubDB {
             .filter(Boolean)
         : [];
 
+      const extraMeta: Record<string, string | number | boolean> = {};
+      if (meta.resolution) extraMeta.resolution = meta.resolution;
+      if (meta.resolvedAt) extraMeta.resolvedAt = meta.resolvedAt;
+
       const node = this.upsertNode({
         id: meta.id || undefined,
         workspaceId,
@@ -1465,6 +1545,7 @@ export class KotoHubDB {
           : 'medium') as Priority,
         confidence: meta.confidence ? Number(meta.confidence) : 80,
         tags,
+        meta: Object.keys(extraMeta).length > 0 ? extraMeta : undefined,
         actor,
         reason: `Imported Obsidian markdown: ${f.filename}`,
         syncWikiLinks: false,
